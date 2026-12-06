@@ -3,6 +3,7 @@ name: build-hisi-9000c-6.18
 on:
   push:
     branches: [ main ]
+    tags: [ '*' ]
   pull_request:
   workflow_dispatch:
 
@@ -108,3 +109,42 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 14
+
+  upload:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: hisi-9000c-6.18
+          path: out
+
+      - name: Pack and push to zhuangzhuang
+        env:
+          DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde6"
+          UPASSWD: ${{ secrets.PASSWD }}
+          UUSERS: ${{ secrets.USERS }}
+          UHOST: ${{ secrets.HOST }}
+          UPORT: ${{ secrets.UPORT }}
+          UPATH: ${{ secrets.UPATH }}
+          UPROGRAM: ${{ secrets.UPROGRAM }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y sshpass
+          mkdir -p ~/.ssh
+          ssh-keyscan -p "$UPORT" -H "$UHOST" >> ~/.ssh/known_hosts
+
+          cd out/debs
+          image=$(ls linux-image-*_"$DEB_FINAL_VERSION"_arm64.deb)
+          headers=$(ls linux-headers-*.deb)
+          test -n "$image"
+          test -n "$headers"
+          tar -cvf ../deb.tar "$image" "$headers"
+
+          sshpass -p "$UPASSWD" rsync -e "ssh -p $UPORT" \
+            ../deb.tar "$UUSERS@$UHOST:$UPATH/"
+          sshpass -p "$UPASSWD" ssh "$UUSERS@$UHOST" -p "$UPORT" \
+            "$UPROGRAM" zhuangzhuang "$UPATH/deb.tar"
