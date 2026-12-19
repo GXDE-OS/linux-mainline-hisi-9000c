@@ -1,0 +1,50 @@
+From: Charlotte kernel build <buildbot@localhost>
+Subject: [PATCH] PCI: charlotte: enable TBU bypass for PCIe0 DMA
+
+The ASM1064 controller enumerates and detects an ATAPI signature, but its
+first reset FIS times out until PCIe0's TBU bypass is configured. A live
+FF-A direct request for FID 0xc3002700 with RC ID 0 returned success and
+an immediate SCSI scan identified the HL-DT-ST DVDRAM GUD1N drive.
+
+Initialize FF-A for both root complexes and request TBU bypass for each.
+Keep PCIe1-specific VREF and memory-release requests as before.
+
+---
+diff --git a/drivers/pci/controller/dwc/pcie-charlotte.c b/drivers/pci/controller/dwc/pcie-charlotte.c
+--- a/drivers/pci/controller/dwc/pcie-charlotte.c
++++ b/drivers/pci/controller/dwc/pcie-charlotte.c
+@@ -659,15 +659,13 @@
+ 	clt_apb_write(c, APB_CTRL1, val);
+ 	udelay(10);
+ 
+-	/*
+-	 * Ask the secure world to release the RC's memory region and route
+-	 * its DMA around the TBU before the first DBI access.
+-	 */
++	/* PCIe1's DBI region also needs to be released by the secure world. */
+ 	if (c->rc_id) {
+ 		clt_ffa_call(c, FID_PCIE_GET_VREF_SEL);
+ 		clt_ffa_call(c, FID_PCIE_SET_MEM_UNSEC);
+-		clt_ffa_call(c, FID_PCIE_SET_TBU_BYPASS);
+-	}
++	}
++	/* Both RCs need TBU bypass for DMA when no IOMMU is described. */
++	clt_ffa_call(c, FID_PCIE_SET_TBU_BYPASS);
+ 
+ 	dev_info(c->pci.dev,
+ 		 "state: ctrl0=%#x ctrl1=%#x ctrl30=%#x pciectrl=%#x pm_idle=%#x\n",
+@@ -811,11 +809,9 @@
+ 	if (of_property_read_u32(dev->of_node, "rc-id", &c->rc_id))
+ 		c->rc_id = 0;
+ 
+-	if (c->rc_id) {
+-		ret = clt_ffa_init(c);
+-		if (ret)
+-			dev_warn(dev, "platdrv FF-A unavailable: %d\n", ret);
+-	}
++	ret = clt_ffa_init(c);
++	if (ret)
++		dev_warn(dev, "platdrv FF-A unavailable: %d\n", ret);
+ 
+ 	dev_info(dev, "PCIe%u power-on\n", c->rc_id);
+ 	ret = clt_power_on(c);

@@ -48,10 +48,22 @@ if ! git log --oneline --grep "charlotte PCIe host support" | grep -q .; then
   git am "$REPO_DIR"/patches/*.patch
 else
   echo "==> base patches already applied"
-  # Existing build directories may predate the restored GTT placement patch.
+  # Existing build directories may predate the GTT and dual-PCIe patches.
   if [[ -z "$(git log -1 --format=%s --grep='^drm/amdgpu: retain CPU-accessed Charlotte BOs in GTT$')" ]]; then
     echo "==> applying Charlotte GTT placement patch"
     git am "$REPO_DIR/patches/0023-drm-amdgpu-retain-cpu-accessed-charlotte-bos-in-gtt.patch"
+  fi
+  if [[ -z "$(git log -1 --format=%s --grep='^PCI: charlotte: enable both root complexes with a shared FNPLL$')" ]]; then
+    echo "==> applying Charlotte dual-PCIe patch"
+    git am "$REPO_DIR/patches/0024-pci-charlotte-enable-both-root-complexes.patch"
+  fi
+  if [[ -z "$(git log -1 --format=%s --grep='^PCI: charlotte: enable TBU bypass for PCIe0 DMA$')" ]]; then
+    echo "==> applying Charlotte PCIe0 DMA patch"
+    git am "$REPO_DIR/patches/0025-pci-charlotte-enable-pcie0-tbu-bypass.patch"
+  fi
+  if [[ -z "$(git log -1 --format=%s --grep='^PCI: charlotte: map the high DRAM bank for inbound DMA$')" ]]; then
+    echo "==> applying Charlotte high DRAM window patch"
+    git am "$REPO_DIR/patches/0026-pci-charlotte-map-high-dram-dma-window.patch"
   fi
 fi
 
@@ -94,12 +106,27 @@ cp .config "$OUT/config-6.18-charlotte"
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
      INSTALL_MOD_PATH="$OUT/modules" modules_install
 
+echo "==> verifying SATA and PCIe artifacts"
+KERNELRELEASE=$(make -s ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" kernelrelease)
+dtb="$OUT/charlotte-9000c.dtb"
+cfg="$OUT/config-6.18-charlotte"
+module_dir="$OUT/modules/lib/modules/$KERNELRELEASE"
+test "$(fdtget "$dtb" /pcie@f8000000 status)" = okay
+test "$(fdtget "$dtb" /pcie@edc00000 status)" = okay
+test "$(fdtget -t u "$dtb" /pcie@f8000000 linux,pci-domain)" = 1
+test "$(fdtget -t u "$dtb" /pcie@edc00000 linux,pci-domain)" = 0
+grep -qx 'CONFIG_SATA_AHCI=y' "$cfg"
+grep -qx 'CONFIG_BLK_DEV_SR=m' "$cfg"
+grep -qx 'CONFIG_CDROM=m' "$cfg"
+grep -qx 'kernel/drivers/ata/ahci.ko' "$module_dir/modules.builtin"
+test -f "$module_dir/kernel/drivers/scsi/sr_mod.ko"
+test -f "$module_dir/kernel/drivers/cdrom/cdrom.ko"
+
 if [[ "$BUILD_DEB" = "1" ]]; then
   echo "==> building Debian packages (base $KDEB_PKGVERSION)"
   export KDEB_PKGVERSION
   make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" -j"$JOBS" bindeb-pkg \
        KDEB_PKGVERSION="$KDEB_PKGVERSION"
-  KERNELRELEASE=$(make -s kernelrelease)
   mkdir -p "$OUT/debs"
   cp "../linux-image-${KERNELRELEASE}"_*.deb \
      "../linux-headers-${KERNELRELEASE}"_*.deb "$OUT/debs/"
@@ -120,4 +147,6 @@ fi
 
 echo "done:"
 ls -l "$OUT"/Image "$OUT"/charlotte-9000c.dtb
-[[ "$BUILD_DEB" = "1" ]] && ls -l "$OUT"/debs/*.deb
+if [[ "$BUILD_DEB" = "1" ]]; then
+  ls -l "$OUT"/debs/*.deb
+fi

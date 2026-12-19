@@ -1,7 +1,8 @@
 # PCIe1 / FF-A / BAR 窗口与 AMD Oland 显卡打通
 
 本文记录 6.18 上把 **PCIe1（外部 x1 插槽）** 上的 AMD Oland 显卡完整
-打通的过程与结论。PCIe0（板载 ASM1064）此前已可用，不在本文范围内。
+打通的过程与结论。2026-12-19 后续完成了 PCIe0 与 PCIe1 的同时启动，
+板载 ASM1064 的 DMA 和光驱验证见 [SATA 实测记录](pcie0_sata_zh.md)。
 
 状态：**已完成**。早期先在 radeon 上验证 PCIe 枚举、VRAM 访问、GART、
 5 个 ring、IB 测试和显示输出；随后迁移到 `amdgpu`（本仓库最终方案，

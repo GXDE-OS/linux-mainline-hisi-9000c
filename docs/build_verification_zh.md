@@ -10,7 +10,7 @@
 
 ## 1. 组成
 
-- `patches/0001`–`0022`：板级补丁系列，基线为上游 `v6.18.66`；
+- `patches/0001`–`0026`：板级补丁系列，基线为上游 `v6.18.66`；
 - `defconfig/charlotte_6.18_defconfig`：完整内核配置，以 Debian
   `6.18.12+deb13-arm64` 为基础；
 - `scripts/ci/fetch_firmware.sh`：按 `CONFIG_EXTRA_FIRMWARE` 准备固件；
@@ -42,6 +42,7 @@ scripts/ci/build_kernel.sh
    `zstd` 以及 `dpkg-dev` / `debhelper` / `fakeroot` 等依赖；
 2. 运行 `fetch_firmware.sh`；
 3. 运行 `build_kernel.sh`，从 `v6.18.66` 开始 `git am` 全部补丁；
+   收集 Image、DTB 和模块后，检查编译后的 PCIe0/PCIe1 均启用、PCI domain 分别为 1/0，AHCI 内建，`sr_mod` 与 `cdrom` 模块齐全；
 4. 校验关键配置：`amdgpu` 内建、`radeon` 未设置、`CONFIG_DRM_AMD_DC` 未启用、
    `CONFIG_HZ=250`、`CONFIG_PREEMPT_LAZY=y`、UFS/EXT4 内建、
    `KVM` / `USER_NS` / binderfs 启用、253 个固件条目齐全，
@@ -72,6 +73,8 @@ scripts/ci/build_kernel.sh
 uname -r
 cat /proc/cmdline
 readlink -f /sys/bus/pci/devices/0000:01:00.0/driver
+readlink -f /sys/bus/pci/devices/0001:01:00.0/driver
+lsblk -d -o NAME,TYPE,TRAN,MODEL,STATE
 ls /dev/dri /dev/kvm
 grep -E 'ext4|btrfs|xfs|f2fs|vfat|exfat|ntfs3|squashfs|iso9660|udf|overlay|fuse|erofs|nfs|cifs' /proc/filesystems
 cat /sys/devices/system/cpu/cpufreq/policy0/scaling_driver
@@ -81,12 +84,14 @@ dmesg | grep -iE 'SError|Fatal|firmware load failed'
 预期：
 
 - `amdgpu` 绑定 `0000:01:00.0`，`radeon` 模块不存在；
+- `ahci` 绑定 `0001:01:00.0` 的 ASM1064；接入 GUD1N 光驱时开机自动出现 `/dev/sr0`；
 - `/dev/kvm` 存在，user/IPC/mount/PID 命名空间可用，binderfs 可挂载；
 - 常见文件系统出现在 `/proc/filesystems`；
 - 三个 cpufreq policy 的 `scaling_driver` 为 `charlotte-hv`；
 - 没有 SError、GPU fatal 或固件加载失败。
 
 硬件细节见 [amdgpu_bringup_zh.md](amdgpu_bringup_zh.md)、
+[pcie0_sata_zh.md](pcie0_sata_zh.md)、
 [pcie1_ffa_bar_zh.md](pcie1_ffa_bar_zh.md)、
 [ufs_bringup_zh.md](ufs_bringup_zh.md) 和
 [cpufreq_zh.md](cpufreq_zh.md)。

@@ -19,6 +19,7 @@
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/pci.h>
@@ -282,9 +283,18 @@ static void clt_fnpll_init(struct clt_pcie *c)
 	clt_write_pll(c, 0x0070, 0x00000000);
 }
 
+/* Both RCs use this PLL, and the driver leaves it enabled once started. */
+static DEFINE_MUTEX(clt_fnpll_lock);
+static bool clt_fnpll_enabled;
+
 static int clt_fnpll_enable(struct clt_pcie *c)
 {
 	u32 val;
+	int ret = 0;
+
+	mutex_lock(&clt_fnpll_lock);
+	if (clt_fnpll_enabled)
+		goto out;
 
 	clt_fnpll_init(c);
 	udelay(1);
@@ -294,8 +304,13 @@ static int clt_fnpll_enable(struct clt_pcie *c)
 	udelay(5);
 	writel(PLL_EN, c->crg + PLL_CTRL0);
 
-	return readl_poll_timeout(c->crg + PLL_STATE, val, val & PLL_LOCK,
+	ret = readl_poll_timeout(c->crg + PLL_STATE, val, val & PLL_LOCK,
 				  10, 100000);
+	if (!ret)
+		clt_fnpll_enabled = true;
+out:
+	mutex_unlock(&clt_fnpll_lock);
+	return ret;
 }
 
 /*
@@ -469,6 +484,7 @@ static int clt_power_on(struct clt_pcie *c)
 {
 	u32 val, assert = c->rc_id ? 0x00c00000 : 0x00000300;
 	u32 por_reset = c->rc_id ? RST_PCIE1_POR_N : RST_PCIE0_POR_N;
+	int ret;
 
 	/* 1. APB clocks for PHY and controller */
 	if (c->rc_id)
@@ -523,8 +539,9 @@ static int clt_power_on(struct clt_pcie *c)
 	clt_phy_write(c, PHY_CTRL1, val);
 
 	/* 5. FNPLL (100MHz PHY refclk) and refclk path */
-	if (clt_fnpll_enable(c))
-		dev_warn(c->pci.dev, "FNPLL did not lock\n");
+	ret = clt_fnpll_enable(c);
+	if (ret)
+		return dev_err_probe(c->pci.dev, ret, "FNPLL did not lock\n");
 
 	val = clt_phy_read(c, PHY_CTRL0);
 	val &= ~PHY_REF_USE_CIO_PAD;
@@ -642,15 +659,13 @@ static int clt_power_on(struct clt_pcie *c)
 	clt_apb_write(c, APB_CTRL1, val);
 	udelay(10);
 
-	/*
-	 * Ask the secure world to release the RC's memory region and route
-	 * its DMA around the TBU before the first DBI access.
-	 */
+	/* PCIe1's DBI region also needs to be released by the secure world. */
 	if (c->rc_id) {
 		clt_ffa_call(c, FID_PCIE_GET_VREF_SEL);
 		clt_ffa_call(c, FID_PCIE_SET_MEM_UNSEC);
-		clt_ffa_call(c, FID_PCIE_SET_TBU_BYPASS);
 	}
+	/* Both RCs need TBU bypass for DMA when no IOMMU is described. */
+	clt_ffa_call(c, FID_PCIE_SET_TBU_BYPASS);
 
 	dev_info(c->pci.dev,
 		 "state: ctrl0=%#x ctrl1=%#x ctrl30=%#x pciectrl=%#x pm_idle=%#x\n",
@@ -675,11 +690,11 @@ static const struct {
 	u64 start;
 	u64 size;
 } clt_dma_windows[] = {
-	{ 0x0000000000ULL, 0x100000000ULL },	/* 0 - 4 GiB (low DRAM) */
-	{ 0x1000000000ULL, 0x100000000ULL },	/* 4 - 8 GiB */
-	{ 0x2000000000ULL, 0x100000000ULL },	/* 8 - 12 GiB */
-	{ 0x3000000000ULL, 0x100000000ULL },	/* 12 - 16 GiB */
-	{ 0x8000000000ULL, 0x020000000ULL },	/* 32 - 32.5 GiB */
+	{ 0x0000000000ULL, 0x100000000ULL },	/* 0 - 4 GiB */
+	{ 0x100000000ULL, 0x100000000ULL },	/* 4 - 8 GiB */
+	{ 0x200000000ULL, 0x100000000ULL },	/* 8 - 12 GiB */
+	{ 0x300000000ULL, 0x100000000ULL },	/* 12 - 16 GiB */
+	{ 0x800000000ULL, 0x020000000ULL },	/* 32 - 32.5 GiB */
 };
 
 static void clt_prog_dma_windows(struct dw_pcie *pci)
@@ -704,6 +719,8 @@ static int clt_start_link(struct dw_pcie *pci)
 	struct clt_pcie *c = container_of(pci, struct clt_pcie, pci);
 	u32 val = clt_apb_read(c, APB_CTRL7);
 
+	dev_info(pci->dev, "DIAG618 start_link called ib=%u ob=%u\n",
+		 pci->num_ib_windows, pci->num_ob_windows);
 	clt_prog_dma_windows(pci);
 
 	val |= PCIE_LTSSM_ENABLE_BIT;
@@ -792,11 +809,9 @@ static int clt_pcie_probe(struct platform_device *pdev)
 	if (of_property_read_u32(dev->of_node, "rc-id", &c->rc_id))
 		c->rc_id = 0;
 
-	if (c->rc_id) {
-		ret = clt_ffa_init(c);
-		if (ret)
-			dev_warn(dev, "platdrv FF-A unavailable: %d\n", ret);
-	}
+	ret = clt_ffa_init(c);
+	if (ret)
+		dev_warn(dev, "platdrv FF-A unavailable: %d\n", ret);
 
 	dev_info(dev, "PCIe%u power-on\n", c->rc_id);
 	ret = clt_power_on(c);

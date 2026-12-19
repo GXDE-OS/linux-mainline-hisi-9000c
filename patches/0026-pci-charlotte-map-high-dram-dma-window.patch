@@ -1,0 +1,21 @@
+From: Charlotte kernel build <buildbot@localhost>
+Subject: [PATCH] PCI: charlotte: map the high DRAM bank for inbound DMA
+
+The QHW-100 memory map has System RAM at 0x800000000-0x81fffffff.
+The fifth inbound iATU region instead started at 0x8000000000,
+leaving the 32 GiB high DRAM bank inaccessible to endpoint DMA.
+Correct the address for the existing 512 MiB window.
+
+---
+diff --git a/drivers/pci/controller/dwc/pcie-charlotte.c b/drivers/pci/controller/dwc/pcie-charlotte.c
+--- a/drivers/pci/controller/dwc/pcie-charlotte.c
++++ b/drivers/pci/controller/dwc/pcie-charlotte.c
+@@ -694,7 +694,7 @@
+ 	{ 0x100000000ULL, 0x100000000ULL },	/* 4 - 8 GiB */
+ 	{ 0x200000000ULL, 0x100000000ULL },	/* 8 - 12 GiB */
+ 	{ 0x300000000ULL, 0x100000000ULL },	/* 12 - 16 GiB */
+-	{ 0x8000000000ULL, 0x020000000ULL },	/* 512 - 520 GiB */
++	{ 0x800000000ULL, 0x020000000ULL },	/* 32 - 32.5 GiB */
+ };
+ 
+ static void clt_prog_dma_windows(struct dw_pcie *pci)

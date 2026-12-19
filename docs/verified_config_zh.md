@@ -2,6 +2,10 @@
 
 本文记录 2026-12-05 在 QHW-100 上跑通的组合。内核镜像、DTB、模块和 deb 都来自同一棵源码树，交付包的内核是 `6.18.66-charlotte-gxde`，安装在 sdc3；sdc2 保留原来的 `6.18.0-charlotte-parity+` 作为对照。
 
+2026-12-19 在当前测试系统中使用补丁 0024–0026 构建和启动了
+`6.18.66-charlotte-gxde-sata-tbu-test`，板载 ASM1064 与 Oland 独显可同时枚举，
+光驱会自动出现为 `/dev/sr0`。该内核已设为测试系统的默认启动项，原有其他 6.x 内核已清理，厂商 5.10 内核保留供回退。见 [SATA 实测记录](pcie0_sata_zh.md)。
+
 ## 内核配置
 
 构建使用 `defconfig/charlotte_6.18_defconfig`。CI 把它复制到 `arch/arm64/configs/charlotte_defconfig`，再运行 `make charlotte_defconfig`。与显示相关的选项如下：
@@ -54,7 +58,7 @@ BOOT_IMAGE=/boot/vmlinuz-6.18.66-charlotte-gxde root=UUID=<root-uuid> ro psi=1 \
 
 ## 打包方式
 
-1. 从 `v6.18.66` 开始 `git am patches/*.patch`，应用 0001–0022。
+1. 从 `v6.18.66` 开始 `git am patches/*.patch`，应用 0001–0026。
 2. 复制 `defconfig/charlotte_6.18_defconfig` 到 `arch/arm64/configs/charlotte_defconfig`，运行 `make charlotte_defconfig`。
 3. `make Image hisilicon/charlotte-9000c.dtb modules`。
 4. `make bindeb-pkg KDEB_PKGVERSION=6.18.0-1~charlotte.gxde5` 生成基础 image/headers 包。

@@ -53,7 +53,13 @@ jobs:
           grep -q '^CONFIG_DRM_AMDGPU=y$' "$cfg"
           grep -q '^# CONFIG_DRM_RADEON is not set$' "$cfg"
           grep -q '^CONFIG_USB_RTL8152=y$' "$cfg"
+          grep -q '^CONFIG_ATA=y$' "$cfg"
           grep -q '^CONFIG_SATA_AHCI=y$' "$cfg"
+          grep -q '^CONFIG_BLK_DEV_SR=m$' "$cfg"
+          grep -q '^CONFIG_CDROM=m$' "$cfg"
+          # The shared build script also verifies the compiled DTB and staged optical modules.
+          test "$(fdtget out/charlotte-9000c.dtb /pcie@f8000000 status)" = okay
+          test "$(fdtget out/charlotte-9000c.dtb /pcie@edc00000 status)" = okay
           for driver in DRM_NOUVEAU SND_HDA_INTEL SND_HDA_CODEC_HDMI SND_USB_AUDIO \
                         E1000E R8169 IWLWIFI BT_HCIBTUSB USB_STORAGE; do
             grep -q "^CONFIG_${driver}=m$" "$cfg"

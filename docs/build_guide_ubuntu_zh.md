@@ -48,16 +48,18 @@ scripts/ci/build_kernel.sh
 脚本执行：
 
 1. `KERN_SRC` 不存在时浅克隆上游 `v6.18.66`（`KERNEL_TAG`）；
-2. 用 `git am` 应用 `patches/*.patch`（`0001` .. `0022`）；
+2. 用 `git am` 应用 `patches/*.patch`（`0001` .. `0026`），复用已有内核源码时补上尚未应用的后续补丁；
 3. 把配置中的固件复制到内核树 `firmware/amdgpu/`；
 4. 安装 `defconfig/charlotte_6.18_defconfig` 为 `charlotte_defconfig`，
    执行 `make charlotte_defconfig`；
 5. 构建内核镜像、QHW-100 设备树和模块；
-6. 把产物收集到 `OUT`。
+6. 把产物收集到 `OUT`，并校验编译后的两个 PCIe 节点已启用、PCI domain 编号正确，以及 AHCI 和光驱模块齐全。
 
 默认配置以 Debian `6.18.12+deb13-arm64` 配置为基础，内建 UART、UFS、
 两个 PCIe 控制器、amdgpu（不含 Radeon）、CPUFreq、KVM、命名空间/binder
 和常见文件系统，并内嵌 GCN 固件。
+
+板端也可以运行交互式脚本 `scripts/local/build_kernel.sh`，按提示安装依赖后，脚本会准备固件并调用同一个 CI 构建脚本。复用已有构建目录时，可以通过环境变量设置 `KERN_SRC`、`OUT`、`FW_DIR`、`KERNEL_LOCALVERSION` 和 `JOBS`。
 
 ### 等价的手工步骤
 
@@ -95,7 +97,11 @@ uname -r
 ls /sys/devices/system/cpu/cpufreq/
 cat /sys/class/drm/card0-DVI-I-1/status
 readlink -f /sys/bus/pci/devices/0000:01:00.0/driver
+readlink -f /sys/bus/pci/devices/0001:01:00.0/driver
+lsblk -d -o NAME,TYPE,TRAN,MODEL,STATE
+cat /sys/class/ata_link/link1/sata_spd
 ```
 
 调频寄存器和 governor 见 [cpufreq_zh.md](cpufreq_zh.md)；GPU 见
 [amdgpu_bringup_zh.md](amdgpu_bringup_zh.md)。
+SATA 启动验证见 [pcie0_sata_zh.md](pcie0_sata_zh.md)。

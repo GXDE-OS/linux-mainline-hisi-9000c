@@ -6,9 +6,10 @@ Build scripts, patches, kernel configuration, DTS files and tools for running
 mainline Linux 6.18 on the HUAWEI Kirin 9000C SBC (codename `charlotte`,
 board `QHW-100`).
 
-The board boots through UEFI.  The stock vendor 5.10 kernel
-(`5.10.97-38-9000c`) stays the default; the 6.18 image is a separate
-one-shot test entry.
+The board boots through UEFI. The 6.18 delivery package puts the vendor
+5.10 kernel (`5.10.97-38-9000c`) first in the GRUB menu. On the tested
+board, `6.18.66-charlotte-gxde-sata-tbu-test` is now the default, with 5.10
+available as a fallback.
 
 The verified build configuration, command line and packaging steps are in
 [docs/verified_config_zh.md](docs/verified_config_zh.md) (Chinese).
@@ -25,6 +26,7 @@ The verified build configuration, command line and packaging steps are in
 - `firmware/`: firmware notes (common GCN GPU sets for `CONFIG_EXTRA_FIRMWARE`)
 - `tools/`: on-device helpers (MMIO diagnostic tool)
 - `scripts/ci/`: non-interactive firmware fetch and kernel build scripts
+- `scripts/local/`: interactive native build using the same CI scripts
 - `.github/workflows/`: CI that builds the same kernel from a clean `v6.18.66`
 
 ### Feature status
@@ -36,6 +38,7 @@ The verified build configuration, command line and packaging steps are in
 | UFS (HS-G4, 2 lanes)                  | 5.10           | 6.18                      |
 | PCIe0 (onboard ASM1064)               | 5.10           | 6.18                      |
 | SATA (AHCI)                           | 5.10           | 6.18                      |
+| SATA ATAPI optical drive              | Not tested     | 6.18 (enumeration, capabilities) |
 | PCIe1 (external x1 slot)              | 5.10           | 6.18                      |
 | USB 2.0 / 3.0 (dwc3 + xhci)           | 5.10           | 6.18                      |
 | USB Ethernet (RTL8153 / `r8152`)      | 5.10           | 6.18                      |
@@ -80,6 +83,11 @@ mainline clock provider; `charlotte-hv` exposes three policies (little,
 middle, big).  See [中文](docs/cpufreq_zh.md) for the register map, OPP
 tables and verification.
 
+PCIe0 and PCIe1 can now run simultaneously. The onboard ASM1064 binds to
+AHCI, and the HL-DT-ST DVDRAM GUD1N optical drive is detected automatically
+at boot as `/dev/sr0`. The shared FNPLL, PCIe0 TBU bypass and inbound DMA
+window fixes are documented in [the SATA bring-up notes](docs/pcie0_sata_zh.md).
+
 ### Patch sources
 
 All patches are local work for this board, derived from:
@@ -120,6 +128,9 @@ Kirin 9000C UFS/PCIe/clock blocks are different.
 - `0022`: build and install only the Charlotte DTB
 - `0023`: retain CPU-mapped BOs in GTT and keep display framebuffers in VRAM
   ([on-device migration measurements](docs/amdgpu_gtt_migration_zh.md))
+- `0024`: enable both PCIe root complexes using the shared FNPLL
+- `0025`: enable PCIe0 TBU bypass for SATA DMA through platdrv FF-A
+- `0026`: map the 32 GiB high DRAM bank for endpoint DMA
 
 ### GPU firmware
 
@@ -133,6 +144,10 @@ checkout can build the same image.  See [firmware/README.md](firmware/README.md)
 
 ### Known issues / current work
 
+- Both PCIe links train at Gen3 x1. The SATA controller reported zero AER
+  errors in the boot test; the external GPU link reported correctable AER
+  errors. The optical drive's capabilities were queried successfully, and
+  media reads remain to be tested with a disc.
 - The 56 MiB aperture, BAR0 relocation and GTT policy are tuned for the
   Oland card on this board.  Other GCN cards still need their own PCIe
   window, BAR and power adaptation; see

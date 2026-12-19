@@ -28,6 +28,9 @@ Baseline: upstream `v6.18.66`. Apply in order with `git am`.
 | 0021 | usb: dwc3: of-simple: add hisilicon,dwc3-usb compatible | USB |
 | 0022 | gxde: build only charlotte DTB and install it at /boot | packaging |
 | 0023 | drm/amdgpu: retain CPU-accessed Charlotte BOs in GTT | GPU |
+| 0024 | PCI: charlotte: enable both root complexes with a shared FNPLL | PCIe |
+| 0025 | PCI: charlotte: enable TBU bypass for PCIe0 DMA | SATA/PCIe |
+| 0026 | PCI: charlotte: map the high DRAM bank for inbound DMA | PCIe |
 
 ## Status
 
@@ -103,6 +106,14 @@ backported to the running `6.18.0-charlotte-gtt-test` kernel and tested on
 Niri Wayland at 1440p60. The user reported substantially less stuttering;
 repeated VRAM/GTT transfers disappeared in the post-boot trace samples.
 See [the measured results](../docs/amdgpu_gtt_migration_zh.md).
+
+Patches 0024–0026 enable PCIe0 alongside PCIe1 without reinitializing their
+shared FNPLL. PCIe1 keeps PCI domain 0, while PCIe0 uses domain 1. The SATA
+controller needs the same platdrv TBU bypass service already used by PCIe1.
+The final inbound window covers the actual 32–32.5 GiB DRAM bank. On the
+QHW-100, `6.18.66-charlotte-gxde-sata-tbu-test` initialized ASM1064 and the
+GUD1N ATAPI optical drive automatically at boot. See the
+[SATA validation notes](../docs/pcie0_sata_zh.md) for the logs and test scope.
 
 ## Notes
 

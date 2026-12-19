@@ -5,7 +5,8 @@
 面向华为麒麟 9000C（代号 `charlotte`，板卡 `QHW-100`）单板计算机的
 Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工具集。
 
-厂商 5.10 内核（`5.10.97-38-9000c`）保持为默认；6.18 是独立的一次性测试镜像。
+6.18 交付包默认将厂商 5.10 内核（`5.10.97-38-9000c`）放在 GRUB 菜单首位。
+验证 SATA 的板端已改用 `6.18.66-charlotte-gxde-sata-tbu-test` 默认启动，5.10 可供回退。
 当前跑通的构建、启动参数和打包方式见
 [已验证的构建、启动参数与打包方式](verified_config_zh.md)。
 
@@ -21,6 +22,7 @@ Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工
 - `firmware/`：固件说明（amdgpu 的常见 GCN 固件集，用于 `CONFIG_EXTRA_FIRMWARE`）
 - `tools/`：板端辅助工具（MMIO 诊断）
 - `scripts/ci/`：非交互式固件获取与内核构建脚本
+- `scripts/local/`：调用同一套 CI 脚本的板端交互式构建入口
 - `.github/workflows/`：从干净 `v6.18.66` 构建同一内核的 CI
 
 ### 功能状态
@@ -32,6 +34,7 @@ Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工
 | UFS（HS-G4，2 lanes）            | 5.10          | 6.18                |
 | PCIe0（板载 ASM1064）          | 5.10          | 6.18                |
 | SATA（AHCI）                   | 5.10          | 6.18                |
+| SATA ATAPI 光驱                | 未验证         | 6.18（识别、能力查询） |
 | PCIe1（外部 x1 插槽）            | 5.10          | 6.18                |
 | USB 2.0 / 3.0（dwc3 + xhci）  | 5.10          | 6.18                |
 | USB 网卡（RTL8153 / `r8152`）   | 5.10          | 6.18                |
@@ -73,6 +76,11 @@ Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工
 暴露三个 policy（little / middle / big）。寄存器、OPP 表和实测见
 [cpufreq_zh.md](cpufreq_zh.md)。
 
+PCIe0 和 PCIe1 已实现同时启动，板载 ASM1064 由 AHCI 驱动接管，
+HL-DT-ST DVDRAM GUD1N 光驱会在开机时自动识别为 `/dev/sr0`。
+共享 FNPLL、PCIe0 TBU bypass 和入向 DMA 窗口的修正及实测见
+[SATA 移植与验证记录](pcie0_sata_zh.md)。
+
 ### 补丁来源
 
 全部补丁都是本板子的本地工作，参考来源：
@@ -112,6 +120,9 @@ Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工
 - `0021`：`dwc3-of-simple` 增加 `hisilicon,dwc3-usb`
 - `0022`：只构建 Charlotte DTB，并安装到 `/boot/dtb-<kernelrelease>`
 - `0023`：普通 CPU 访问缓冲区优先留在 GTT，显示 framebuffer 优先放在 VRAM。已在 `6.18.0-charlotte-gtt-test` 实机验证，桌面掉帧显著缓解。见 [实测记录](amdgpu_gtt_migration_zh.md)。
+- `0024`：共用 FNPLL 的两路 PCIe 控制器同时启动
+- `0025`：通过 platdrv FF-A 为 PCIe0 启用 TBU bypass，恢复 SATA DMA
+- `0026`：修正 32 GiB 高地址内存区的入向 DMA 窗口
 
 ### GPU 固件
 
@@ -125,6 +136,8 @@ Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工
 
 ### 已知问题
 
+- 两路 PCIe 均能建立 Gen3 x1 链路，本次启动测试中 SATA 控制器的 AER 错误计数为零。
+  独显所在 PCIe1 出现可纠正 AER 错误。光驱的能力查询已通过，放入光盘后可以继续验证读盘。
 - 56 MiB 窗口、BAR0 relocation 和 GTT 策略都是按本板的 Oland 卡调的；
   其他 GCN 卡要各自适配 PCIe 窗口、BAR 和供电，见
   [amdgpu_bringup_zh.md](amdgpu_bringup_zh.md)。

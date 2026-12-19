@@ -421,7 +421,8 @@
 		num-lanes = <1>;
 		max-link-speed = <3>;
 		rc-id = <0>;
-		status = "disabled";
+		linux,pci-domain = <1>;
+		status = "okay";
 	};
 
 
@@ -462,10 +463,7 @@
 		num-lanes = <1>;
 		max-link-speed = <3>;
 		rc-id = <1>;
-		/* DBI of this RC is not accessible yet on a cold boot;
-		 * keep it disabled until a card is present and its power
-		 * sequencing can be debugged against the vendor driver.
-		 */
+		linux,pci-domain = <0>;
 		status = "okay";
 	};
 	reserved-memory {

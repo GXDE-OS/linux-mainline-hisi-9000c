@@ -51,17 +51,25 @@ scripts/ci/build_kernel.sh
 The script:
 
 1. clones upstream `v6.18.66` (`KERNEL_TAG`, shallow) if `KERN_SRC` is absent;
-2. applies `patches/*.patch` (`0001` .. `0022`) with `git am`;
+2. applies `patches/*.patch` (`0001` .. `0026`) with `git am`, including the
+   missing later patches when reusing a previously patched source tree;
 3. copies the configured firmware into `firmware/amdgpu/` in the kernel tree;
 4. installs `defconfig/charlotte_6.18_defconfig` as `charlotte_defconfig` and
    runs `make charlotte_defconfig`;
 5. builds `Image`, the QHW-100 device tree and `modules`;
-6. collects artifacts into `OUT`.
+6. collects artifacts into `OUT` and checks that both compiled PCIe nodes
+   are enabled, their PCI domains are stable, AHCI is built in and the
+   optical-drive modules are staged.
 
 The default configuration is based on the Debian `6.18.12+deb13-arm64`
 configuration.  It builds UART, UFS, both PCIe controllers, amdgpu (without
 Radeon), CPUFreq, KVM, namespaces/binder and the common filesystems in, and
 embeds the GCN firmware.
+
+For an interactive native build, `scripts/local/build_kernel.sh` installs
+dependencies on request, fetches the configured firmware and calls the same
+CI build script. Set `KERN_SRC`, `OUT`, `FW_DIR`, `KERNEL_LOCALVERSION` and
+`JOBS` through the environment when using an existing build directory.
 
 ### Manual equivalent
 
@@ -99,8 +107,12 @@ uname -r
 ls /sys/devices/system/cpu/cpufreq/
 cat /sys/class/drm/card0-DVI-I-1/status
 readlink -f /sys/bus/pci/devices/0000:01:00.0/driver
+readlink -f /sys/bus/pci/devices/0001:01:00.0/driver
+lsblk -d -o NAME,TYPE,TRAN,MODEL,STATE
+cat /sys/class/ata_link/link1/sata_spd
 ```
 
 CPUFreq registers and governors are described in
 [cpufreq_zh.md](cpufreq_zh.md); GPU notes in
 [amdgpu_bringup_zh.md](amdgpu_bringup_zh.md).
+See [pcie0_sata_zh.md](pcie0_sata_zh.md) for the SATA boot validation.
