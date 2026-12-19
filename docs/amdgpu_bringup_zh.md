@@ -1,7 +1,7 @@
 # amdgpu 与 Oland 显示
 
 - 平台：QHW-100（Kirin 9000C）+ PCIe1 上的 AMD Oland `[1002:6611]`
-- 内核：主线 6.18 + `patches/0001`–`0022`
+- 内核：主线 6.18 + `patches/0001`–`0023`
 - 状态：amdgpu 接管显卡，DVI-I 输出可用；GNOME Wayland、X11 GNOME 和
   Weston 均已验证
 
@@ -57,6 +57,7 @@ CONFIG_EXTRA_FIRMWARE_DIR="firmware"
 | `0016` | legacy set_base 只 unpin 自己 pin 过的旧 FB |
 | `0019` | 汇总最终 VRAM/GART/CSB/ring 修复 |
 | `0020` | 修正 PCIe1 inbound iATU 窗口和 BAR0 relocation |
+| `0023` | CPU 映射 BO 优先驻留 GTT，KMS framebuffer 优先使用 VRAM |
 
 ## 4. 56 MiB 窗口与 GTT
 
@@ -67,10 +68,14 @@ CONFIG_EXTRA_FIRMWARE_DIR="firmware"
 - GPU 访问 VRAM 不受该窗口限制；
 - CPU 侧 mmap/fault 把用户 BO 放到 GTT（系统内存），避免直接映射高处
   VRAM；
-- scanout/fbdev BO 仍在 VRAM，用户态 BO 走 GTT。
+- scanout/fbdev BO 仍在 VRAM，CPU 映射的普通用户态 BO 优先使用 GTT。
 
 窗口大小、`aper_base` 和 `visible_vram_size` 是按本板 Oland 调好的，
 不是通用值。
+
+新版 0023 在测试内核 `6.18.0-charlotte-gtt-test` 上已验证。日常 Niri Wayland
+桌面掉帧显著缓解，VRAM/GTT 之间反复搬运同一 BO 的情况在复测样本中消失。
+详见 [GTT 缓冲区驻留与掉帧实测](amdgpu_gtt_migration_zh.md)。
 
 ## 5. 常见 GCN 卡与固件
 
@@ -116,9 +121,9 @@ firmware load，不解决下面这些板级问题。
   `vblank_mode=0` 可解除限制。
 - GPU DPM 正常：`low` = 300/300 MHz，`high` = 825/1000 MHz，`auto`
   随负载升降；`amdgpu_pm_info` 的值以 10 kHz 为单位。
-- 补丁 0023 已从系列删除。它允许 scanout BO 落在 GTT，Oland DCE 在绘制时
-  会 underflow，产生隔行闪屏。删除后 scanout BO 留在 VRAM；同一个内核换到
-  flakewm 会话，闪屏消失，`gxde-wlcom` 会话仍会有很轻的闪。
+- 旧版补丁 0023 曾允许 scanout BO 使用 GTT。后来用户确认隔行闪屏来自错误注入的
+  内置 GPU shim，禁用后恢复正常。新版 0023 在 CPU 映射和 GPU 提交时保留普通
+  GTT BO，并使 KMS framebuffer 优先使用 VRAM。新版已在 Niri Wayland 桌面验证。
 - `ttm_bo_release` 的零计数告警在近期的 Wayland/Xwayland 测试中未
   复现，保留为 X11/DDX 观察项。
 

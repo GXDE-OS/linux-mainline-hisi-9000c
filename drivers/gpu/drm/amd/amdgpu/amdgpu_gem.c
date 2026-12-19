@@ -27,6 +27,7 @@
  */
 #include <linux/ktime.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/pagemap.h>
 #include <linux/pci.h>
 #include <linux/dma-buf.h>
@@ -163,6 +164,24 @@ static bool amdgpu_gem_force_gtt(struct amdgpu_device *adev)
 	return adev->pdev->vendor == 0x1002 && adev->pdev->device == 0x6611;
 }
 
+bool amdgpu_gem_is_charlotte(struct amdgpu_device *adev)
+{
+	return amdgpu_gem_force_gtt(adev) &&
+	       of_machine_is_compatible("hisilicon,charlotte");
+}
+
+/* Keep ordinary CPU-mapped BOs eligible for GTT on later GPU submissions. */
+static void amdgpu_gem_record_cpu_access(struct amdgpu_device *adev,
+					struct amdgpu_bo *bo)
+{
+	dma_resv_assert_held(bo->tbo.base.resv);
+
+	if (amdgpu_gem_is_charlotte(adev) &&
+	    bo->tbo.type == ttm_bo_type_device &&
+	    (bo->allowed_domains & AMDGPU_GEM_DOMAIN_GTT))
+		bo->charlotte_cpu_accessed = true;
+}
+
 /* The caller must hold the TTM reservation for @bo. */
 static int amdgpu_gem_bo_move_to_gtt_locked(struct amdgpu_device *adev,
 					     struct amdgpu_bo *bo)
@@ -217,6 +236,7 @@ static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
 			goto unlock;
 		}
 
+		amdgpu_gem_record_cpu_access(adev, ttm_to_amdgpu_bo(bo));
 		ret = ttm_bo_vm_fault_reserved(vmf, vmf->vma->vm_page_prot,
 					       TTM_BO_VM_NUM_PREFAULT);
 
@@ -449,24 +469,18 @@ static int amdgpu_gem_object_mmap(struct drm_gem_object *obj, struct vm_area_str
 	if (bo->flags & AMDGPU_GEM_CREATE_NO_CPU_ACCESS)
 		return -EPERM;
 
-	if (amdgpu_gem_force_gtt(adev) && bo->tbo.resource &&
-	    bo->tbo.resource->mem_type == TTM_PL_VRAM) {
+	if (amdgpu_gem_force_gtt(adev)) {
 		int r;
-
-		if (bo->tbo.pin_count) {
-			dev_warn_ratelimited(adev->dev,
-				"mmap: refusing pinned VRAM BO (%s): start=0x%llx size=0x%llx\n",
-				current->comm,
-				(u64)(bo->tbo.resource->start << PAGE_SHIFT),
-				(u64)bo->tbo.base.size);
-			return -EPERM;
-		}
 
 		r = ttm_bo_reserve(&bo->tbo, true, false, NULL);
 		if (r)
 			return r;
 		r = amdgpu_gem_bo_move_to_gtt_locked(adev, bo);
+		if (!r && (vma->vm_flags & VM_ACCESS_FLAGS))
+			amdgpu_gem_record_cpu_access(adev, bo);
 		amdgpu_bo_unreserve(bo);
+		if (r == -EBUSY)
+			return -EPERM;
 		if (r)
 			return r;
 	}
@@ -509,6 +523,7 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
 	struct dma_resv *resv = NULL;
 	struct drm_gem_object *gobj;
 	uint32_t handle, initial_domain;
+	bool prefer_gtt;
 	int r;
 
 	/* reject invalid gem flags */
@@ -552,11 +567,27 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
 	}
 
 	initial_domain = (u32)(0xffffffff & args->in.domains);
+	/*
+	 * Dumb scanout buffers use amdgpu_mode_dumb_create() and keep
+	 * their VRAM allocation.
+	 */
+	prefer_gtt = amdgpu_gem_is_charlotte(adev) &&
+		     (initial_domain & AMDGPU_GEM_DOMAIN_VRAM) &&
+		     !(initial_domain & ~(AMDGPU_GEM_DOMAIN_VRAM |
+					  AMDGPU_GEM_DOMAIN_GTT)) &&
+		     (flags & AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED) &&
+		     !(flags & (AMDGPU_GEM_CREATE_NO_CPU_ACCESS |
+				AMDGPU_GEM_CREATE_VRAM_CONTIGUOUS |
+				AMDGPU_GEM_CREATE_DISCARDABLE));
 retry:
 	r = amdgpu_gem_object_create(adev, size, args->in.alignment,
-				     initial_domain,
+				     prefer_gtt ? AMDGPU_GEM_DOMAIN_GTT : initial_domain,
 				     flags, ttm_bo_type_device, resv, &gobj, fpriv->xcp_id + 1);
 	if (r && r != -ERESTARTSYS) {
+		if (prefer_gtt) {
+			prefer_gtt = false;
+			goto retry;
+		}
 		if (flags & AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED) {
 			flags &= ~AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED;
 			goto retry;

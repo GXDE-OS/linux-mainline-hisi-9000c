@@ -111,8 +111,7 @@ Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工
 - `0020`：修正 PCIe1 inbound iATU 窗口与 BAR0 relocation
 - `0021`：`dwc3-of-simple` 增加 `hisilicon,dwc3-usb`
 - `0022`：只构建 Charlotte DTB，并安装到 `/boot/dtb-<kernelrelease>`
-
-`0023`（把 CPU 访问的 BO 固定在 GTT）已移除：它允许 scanout BO 使用 GTT，Oland DCE 在绘制时会 underflow，表现为隔行闪屏。
+- `0023`：普通 CPU 访问缓冲区优先留在 GTT，显示 framebuffer 优先放在 VRAM。已在 `6.18.0-charlotte-gtt-test` 实机验证，桌面掉帧显著缓解。见 [实测记录](amdgpu_gtt_migration_zh.md)。
 
 ### GPU 固件
 

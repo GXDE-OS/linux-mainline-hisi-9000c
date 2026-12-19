@@ -117,6 +117,9 @@ Kirin 9000C UFS/PCIe/clock blocks are different.
 - `0019`: fold the final amdgpu VRAM/GART/CSB/ring fixes
 - `0020`: fix the PCIe1 inbound iATU windows and BAR0 relocation
 - `0021`: add `hisilicon,dwc3-usb` to `dwc3-of-simple`
+- `0022`: build and install only the Charlotte DTB
+- `0023`: retain CPU-mapped BOs in GTT and keep display framebuffers in VRAM
+  ([on-device migration measurements](docs/amdgpu_gtt_migration_zh.md))
 
 ### GPU firmware
 

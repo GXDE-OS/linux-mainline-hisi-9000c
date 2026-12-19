@@ -70,8 +70,9 @@ jobs:
           grep -q '^CONFIG_HZ=250$' "$cfg"
           grep -q '^CONFIG_PREEMPT_LAZY=y$' "$cfg"
           grep -q '^# CONFIG_DRM_AMD_DC is not set$' "$cfg"
-          # Patch 0023 was dropped: it allowed a GTT scanout BO and caused
-          # interlaced flicker on the Oland DCE. Keep the scanout BO in VRAM.
+          # Patch 0023 retains CPU-mapped BOs in GTT and preserves VRAM scanout.
+          grep -q 'charlotte_cpu_accessed' linux-6.18/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+          grep -q 'charlotte_scanout_refs' linux-6.18/drivers/gpu/drm/amd/amdgpu/amdgpu_display.c
           ! grep -q '0x6611' linux-6.18/drivers/gpu/drm/amd/amdgpu/amdgpu_display.c
           echo "configuration checks passed"
 

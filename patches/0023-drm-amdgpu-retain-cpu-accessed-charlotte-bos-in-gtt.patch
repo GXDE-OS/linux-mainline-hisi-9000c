@@ -1,0 +1,235 @@
+From 6df0ed6b98a306816ea1300e4a362e733af2ce0b Mon Sep 17 00:00:00 2001
+From: hisi-9000c buildbot <buildbot@localhost>
+Date: Sat, 19 Dec 2026 16:44:40 +0800
+Subject: [PATCH] drm/amdgpu: retain CPU-accessed Charlotte BOs in GTT
+
+The Charlotte PCIe aperture cannot reliably support CPU VRAM mappings.
+The existing mmap/fault path copies VRAM BOs into GTT, but command
+submission promotes them back to VRAM, making persistent CPU updates
+repeatedly copy whole buffers. On the running desktop, 11 BOs accounted
+for over 560 MiB/s of bidirectional migration.
+
+Prefer GTT for ordinary CPU-access-required GEM allocations and remember
+CPU mappings under the BO reservation. Use GTT during CS validation for
+these objects when permitted, with the existing fallback on memory
+pressure. Track live KMS framebuffers so they are validated in VRAM,
+including between flips. GPU-only BOs and the display scanout domain keep
+their existing handling. Gate the policy on the Charlotte machine and
+Oland device.
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c      | 15 ++++++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_display.c | 18 ++++++-
+ drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c     | 55 ++++++++++++++++-----
+ drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h     |  1 +
+ drivers/gpu/drm/amd/amdgpu/amdgpu_object.h  |  4 ++
+ 5 files changed, 79 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+index 5a4e7a6..49a41e6 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_cs.c
+@@ -860,6 +860,21 @@ static int amdgpu_cs_bo_validate(void *param, struct amdgpu_bo *bo)
+ 	if (bo->tbo.pin_count)
+ 		return 0;
+ 
++	/*
++	 * CPU mappings on Charlotte are serviced from GTT. Avoid immediately
++	 * promoting those BOs on the next submission; GPU access to GTT is
++	 * supported. A framebuffer must instead be prepared in VRAM.
++	 */
++	if (atomic_read(&bo->charlotte_scanout_refs)) {
++		domain = AMDGPU_GEM_DOMAIN_VRAM;
++		goto retry;
++	}
++	if (bo->charlotte_cpu_accessed &&
++	    (bo->allowed_domains & AMDGPU_GEM_DOMAIN_GTT)) {
++		domain = AMDGPU_GEM_DOMAIN_GTT;
++		goto retry;
++	}
++
+ 	/* Don't move this buffer if we have depleted our allowance
+ 	 * to move it. Don't move anything if the threshold is zero.
+ 	 */
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_display.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_display.c
+index 2f416d1..8f1ba22 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_display.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_display.c
+@@ -545,13 +545,23 @@ static int amdgpu_dirtyfb(struct drm_framebuffer *fb, struct drm_file *file,
+ 					 num_clips);
+ }
+ 
++static void amdgpu_fb_destroy(struct drm_framebuffer *fb)
++{
++	struct amdgpu_bo *bo = gem_to_amdgpu_bo(fb->obj[0]);
++
++	if (amdgpu_gem_is_charlotte(drm_to_adev(fb->dev)))
++		atomic_dec(&bo->charlotte_scanout_refs);
++
++	drm_gem_fb_destroy(fb);
++}
++
+ static const struct drm_framebuffer_funcs amdgpu_fb_funcs = {
+-	.destroy = drm_gem_fb_destroy,
++	.destroy = amdgpu_fb_destroy,
+ 	.create_handle = drm_gem_fb_create_handle,
+ };
+ 
+ static const struct drm_framebuffer_funcs amdgpu_fb_funcs_atomic = {
+-	.destroy = drm_gem_fb_destroy,
++	.destroy = amdgpu_fb_destroy,
+ 	.create_handle = drm_gem_fb_create_handle,
+ 	.dirty = amdgpu_dirtyfb
+ };
+@@ -1339,6 +1349,10 @@ amdgpu_display_user_framebuffer_create(struct drm_device *dev,
+ 		return ERR_PTR(ret);
+ 	}
+ 
++	/* A Charlotte framebuffer must stay in VRAM between page flips. */
++	if (amdgpu_gem_is_charlotte(drm_to_adev(dev)))
++		atomic_inc(&bo->charlotte_scanout_refs);
++
+ 	drm_gem_object_put(obj);
+ 	return &amdgpu_fb->base;
+ }
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
+index e6be9e3..c54a745 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c
+@@ -27,6 +27,7 @@
+  */
+ #include <linux/ktime.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/overflow.h>
+ #include <linux/pagemap.h>
+ #include <linux/pci.h>
+@@ -123,6 +124,24 @@ static bool amdgpu_gem_force_gtt(struct amdgpu_device *adev)
+ 	return adev->pdev->vendor == 0x1002 && adev->pdev->device == 0x6611;
+ }
+ 
++bool amdgpu_gem_is_charlotte(struct amdgpu_device *adev)
++{
++	return amdgpu_gem_force_gtt(adev) &&
++	       of_machine_is_compatible("hisilicon,charlotte");
++}
++
++/* Keep ordinary CPU-mapped BOs eligible for GTT on later GPU submissions. */
++static void amdgpu_gem_record_cpu_access(struct amdgpu_device *adev,
++					struct amdgpu_bo *bo)
++{
++	dma_resv_assert_held(bo->tbo.base.resv);
++
++	if (amdgpu_gem_is_charlotte(adev) &&
++	    bo->tbo.type == ttm_bo_type_device &&
++	    (bo->allowed_domains & AMDGPU_GEM_DOMAIN_GTT))
++		bo->charlotte_cpu_accessed = true;
++}
++
+ /* The caller must hold the TTM reservation for @bo. */
+ static int amdgpu_gem_bo_move_to_gtt_locked(struct amdgpu_device *adev,
+ 					     struct amdgpu_bo *bo)
+@@ -190,6 +209,7 @@ static vm_fault_t amdgpu_gem_fault(struct vm_fault *vmf)
+ 			goto unlock;
+ 		}
+ 
++		amdgpu_gem_record_cpu_access(adev, ttm_to_amdgpu_bo(bo));
+ 		ret = ttm_bo_vm_fault_reserved(vmf, vmf->vma->vm_page_prot,
+ 					       TTM_BO_VM_NUM_PREFAULT);
+ 
+@@ -425,24 +445,18 @@ static int amdgpu_gem_object_mmap(struct drm_gem_object *obj, struct vm_area_str
+ 	if (bo->flags & AMDGPU_GEM_CREATE_NO_CPU_ACCESS)
+ 		return -EPERM;
+ 
+-	if (amdgpu_gem_force_gtt(adev) && bo->tbo.resource &&
+-	    bo->tbo.resource->mem_type == TTM_PL_VRAM) {
++	if (amdgpu_gem_force_gtt(adev)) {
+ 		int r;
+ 
+-		if (bo->tbo.pin_count) {
+-			dev_warn_ratelimited(adev->dev,
+-				"mmap: refusing pinned VRAM BO (%s): start=0x%llx size=0x%llx\n",
+-				current->comm,
+-				(u64)(bo->tbo.resource->start << PAGE_SHIFT),
+-				(u64)bo->tbo.base.size);
+-			return -EPERM;
+-		}
+-
+ 		r = ttm_bo_reserve(&bo->tbo, true, false, NULL);
+ 		if (r)
+ 			return r;
+ 		r = amdgpu_gem_bo_move_to_gtt_locked(adev, bo);
++		if (!r && (vma->vm_flags & VM_ACCESS_FLAGS))
++			amdgpu_gem_record_cpu_access(adev, bo);
+ 		amdgpu_bo_unreserve(bo);
++		if (r == -EBUSY)
++			return -EPERM;
+ 		if (r)
+ 			return r;
+ 	}
+@@ -504,6 +518,7 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
+ 	struct dma_resv *resv = NULL;
+ 	struct drm_gem_object *gobj;
+ 	uint32_t handle, initial_domain;
++	bool prefer_gtt;
+ 	int r;
+ 
+ 	/* reject invalid gem flags */
+@@ -549,11 +564,27 @@ int amdgpu_gem_create_ioctl(struct drm_device *dev, void *data,
+ 	}
+ 
+ 	initial_domain = (u32)(0xffffffff & args->in.domains);
++	/*
++	 * Dumb scanout buffers use amdgpu_mode_dumb_create() and keep
++	 * their VRAM allocation.
++	 */
++	prefer_gtt = amdgpu_gem_is_charlotte(adev) &&
++		     (initial_domain & AMDGPU_GEM_DOMAIN_VRAM) &&
++		     !(initial_domain & ~(AMDGPU_GEM_DOMAIN_VRAM |
++					  AMDGPU_GEM_DOMAIN_GTT)) &&
++		     (flags & AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED) &&
++		     !(flags & (AMDGPU_GEM_CREATE_NO_CPU_ACCESS |
++				AMDGPU_GEM_CREATE_VRAM_CONTIGUOUS |
++				AMDGPU_GEM_CREATE_DISCARDABLE));
+ retry:
+ 	r = amdgpu_gem_object_create(adev, size, args->in.alignment,
+-				     initial_domain,
++				     prefer_gtt ? AMDGPU_GEM_DOMAIN_GTT : initial_domain,
+ 				     flags, ttm_bo_type_device, resv, &gobj, fpriv->xcp_id + 1);
+ 	if (r && r != -ERESTARTSYS) {
++		if (prefer_gtt) {
++			prefer_gtt = false;
++			goto retry;
++		}
+ 		if (flags & AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED) {
+ 			flags &= ~AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED;
+ 			goto retry;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
+index b558336..88f65a0 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gem.h
+@@ -36,6 +36,7 @@
+ extern const struct drm_gem_object_funcs amdgpu_gem_object_funcs;
+ 
+ unsigned long amdgpu_gem_timeout(uint64_t timeout_ns);
++bool amdgpu_gem_is_charlotte(struct amdgpu_device *adev);
+ 
+ /*
+  * GEM objects.
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_object.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_object.h
+index 52c2d17..548e74d 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_object.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_object.h
+@@ -108,6 +108,10 @@ struct amdgpu_bo {
+ 	struct ttm_buffer_object	tbo;
+ 	struct ttm_bo_kmap_obj		kmap;
+ 	u64				flags;
++	/* CPU mapping history is protected by the BO reservation. */
++	bool				charlotte_cpu_accessed;
++	/* Number of live Charlotte KMS framebuffers using this BO. */
++	atomic_t			charlotte_scanout_refs;
+ 	/* per VM structure for page tables and with virtual addresses */
+ 	struct amdgpu_vm_bo_base	*vm_bo;
+ 	/* Constant after initialization */
+-- 
+2.53.0
+

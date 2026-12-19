@@ -15,7 +15,7 @@ patches remain the authoritative form.
 | `gpu/drm/amd/amdgpu/amdgpu_drv.c` | `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c` | 0010 |
 | `gpu/drm/amd/amdgpu/gmc_v6_0.c` | `drivers/gpu/drm/amd/amdgpu/gmc_v6_0.c` | 0010, 0011, 0013 |
 | `gpu/drm/amd/amdgpu/amdgpu_ttm.c` | `drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c` | 0011, 0012 |
-| `gpu/drm/amd/amdgpu/amdgpu_gem.c` | `drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c` | 0012 |
+| `gpu/drm/amd/amdgpu/amdgpu_gem.c` | `drivers/gpu/drm/amd/amdgpu/amdgpu_gem.c` | 0012, 0023 |
 
 The UFS core changes (`drivers/ufs/core/ufshcd.c`, `include/ufs/*`) are only in
 `patches/0004`; mirroring the ~10k-line core file here would add noise without
@@ -54,7 +54,9 @@ These files contain the board-specific amdgpu bring-up:
   callback (0013);
 - `amdgpu_ttm.c`: GTT write-combined policy (0011) and the visible-window
   check (0012);
-- `amdgpu_gem.c`: keep user-space VRAM BOs in GTT on mmap/fault (0012).
+- `amdgpu_gem.c`: keep user-space VRAM BOs in GTT on mmap/fault (0012),
+  record CPU mappings and prefer GTT for CPU-access-required user buffers (0023).
+  The CS and KMS framebuffer lifetime changes are in patch 0023.
 
 The reset-magic and UVD message changes (0014) are small edits inside
 `amdgpu_device.c` and `amdgpu_uvd.c`; only the patches carry them to

@@ -99,10 +99,13 @@ drm_kms_helper.fbdev_emulation=0
 
 ## 0023 与 GTT scanout
 
-补丁 0023 曾把 CPU 访问的 BO 固定在 GTT，并允许 scanout BO 使用 GTT。
-Oland DCE 从 GTT 扫描输出时，绘制期间会出现 underflow，表现为隔行闪屏。
-0023 已从系列删除；scanout BO 回到 VRAM，闪屏消失。同一个内核换到
-flakewm 会话后，gxde-wlcom 会话里残留的很轻闪屏也消失。
+旧版补丁 0023 曾把 CPU 访问的 BO 固定在 GTT，并允许 scanout BO 使用 GTT。
+用户后来确认隔行闪屏来自错误注入的内置 GPU shim，禁用后恢复正常。
+2026-12-19 实测 11 个 BO 在 5 秒内触发了 1404 次双向迁移，搬运量约为
+561 MiB/s。新版 0023 对 CPU 映射的普通 BO 优先使用 GTT，并在 framebuffer
+存续期间优先使用 VRAM，扫描输出继续使用 VRAM。测试内核启动后，连续
+三次 5 秒采样只出现 3 次 VRAM → GTT 迁移，未出现反向迁移；用户确认
+桌面掉帧显著缓解。详见 [GTT 缓冲区驻留与掉帧实测](amdgpu_gtt_migration_zh.md)。
 
 ## 补丁 0016：旧 FB unpin 边界
 

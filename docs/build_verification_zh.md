@@ -45,7 +45,7 @@ scripts/ci/build_kernel.sh
 4. 校验关键配置：`amdgpu` 内建、`radeon` 未设置、`CONFIG_DRM_AMD_DC` 未启用、
    `CONFIG_HZ=250`、`CONFIG_PREEMPT_LAZY=y`、UFS/EXT4 内建、
    `KVM` / `USER_NS` / binderfs 启用、253 个固件条目齐全，
-   并确认补丁 0023 的 `0x6611` 标记没有回到 `amdgpu_display.c`；
+   并确认补丁 0023 的 CPU 映射驻留逻辑已经应用，legacy DCE 的扫描输出仍使用 VRAM；
 5. 解包最终 deb，确认串口/板级片段包含 `console=ttyHW0,115200n8`、
    `earlycon=uart_v500,0xff894000`、`amdgpu.si_support=1`，默认启动项片段包含
    `GRUB_TOP_LEVEL`，无 shim 会话文件和 `initramfs-tools` 依赖都在；

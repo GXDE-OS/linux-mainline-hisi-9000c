@@ -26,7 +26,7 @@ CONFIG_EXTRA_FIRMWARE_DIR="firmware"
 
 Oland 走 legacy DCE 路径，所以关闭 `CONFIG_DRM_AMD_DC`。显示相关配置和 sdc2 的 parity 内核一致，两棵源码树的 `amdgpu_display.c` 与 `amdgpu_gem.c` 的 md5 也一致。
 
-补丁 0023 已从系列中删除。它把 CPU 访问的 BO 固定在 GTT，并允许 scanout BO 使用 GTT；Oland 的 DCE 从 GTT 扫描输出时会在绘制期间 underflow，表现为隔行闪屏。删除后 scanout BO 留在 VRAM，闪屏消失。
+上述实机验证使用的是删除旧版 0023 后的内核。用户后来确认隔行闪屏来自错误注入的内置 GPU shim。新版 0023 保留 CPU 访问缓冲区的 GTT 驻留策略，并保持 scanout 使用 VRAM。2026-12-19 已在 `6.18.0-charlotte-gtt-test` 实机验证，参见 [GTT 缓冲区迁移实测](amdgpu_gtt_migration_zh.md)。
 
 ## 启动参数
 

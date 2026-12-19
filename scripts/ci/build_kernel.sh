@@ -47,7 +47,12 @@ if ! git log --oneline --grep "charlotte PCIe host support" | grep -q .; then
   git config user.email "buildbot@localhost"
   git am "$REPO_DIR"/patches/*.patch
 else
-  echo "==> patches already applied"
+  echo "==> base patches already applied"
+  # Existing build directories may predate the restored GTT placement patch.
+  if [[ -z "$(git log -1 --format=%s --grep='^drm/amdgpu: retain CPU-accessed Charlotte BOs in GTT$')" ]]; then
+    echo "==> applying Charlotte GTT placement patch"
+    git am "$REPO_DIR/patches/0023-drm-amdgpu-retain-cpu-accessed-charlotte-bos-in-gtt.patch"
+  fi
 fi
 
 echo "==> staging firmware from ${FW_DIR:-/lib/firmware}"
