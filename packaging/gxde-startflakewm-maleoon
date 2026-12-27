@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+fail() {
+    printf '%s\n' "$1" | systemd-cat -t gxde-maleoon-session -p err
+    exit 1
+}
+
+test -e /proc/device-tree/chosen/hisilicon,gop-preserved ||
+    fail 'Maleoon needs the TEST boot with the preserved GOP handoff.'
+test -c /dev/hvgr0 || fail 'Load hvgr_kmd before selecting this test session.'
+test -x /usr/bin/startflakewm_9000c || fail 'The GXDE Maleoon launcher is missing.'
+
+for device in /sys/bus/platform/devices/e8800000.dpu/drm/card[0-9]*; do
+    node=/dev/dri/${device##*/}
+    if [ -d "$device" ] && [ -c "$node" ]; then
+        export WLR_DRM_DEVICES="$node"
+        export XDG_CURRENT_DESKTOP=GXDE
+        exec systemd-cat -t gxde-maleoon-session \
+            /usr/bin/startflakewm_9000c -D logtostdout "$@"
+    fi
+done
+
+fail 'Load charlotte_dpu_drm before selecting this test session.'

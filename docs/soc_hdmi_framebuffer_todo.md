@@ -1,5 +1,12 @@
 # QHW-100 onboard HDMI framebuffer checklist
 
+The 6.18.66 Maleoon test build has verified onboard HDMI at 1920×1080@60
+with KMS page flips and GXDE FlakeWM hardware compositing. The remaining
+console milestone is to display early Linux logs and then hand off to
+fbcon on that HDMI port. See the [current Maleoon status](maleoon910_zh.md).
+
+## Original bring-up plan
+
 The first milestone is a cold boot of this repository's Linux 6.18 kernel with a monitor connected to the motherboard HDMI port. A CPU-written test pattern and a scrolling Linux console should both appear on that monitor. Target one display, one linear scanout plane, and a fixed 1920×1080 mode at 60 Hz once the monitor confirms support. GPU rendering, audio, and hotplug can wait.
 
 ## 1. Identify the working output on vendor Linux 5.10

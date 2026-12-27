@@ -13,6 +13,7 @@
 #                   overlay with the PDF guide, UART and board settings
 #   KDEB_PKGVERSION base Debian version            (default: 6.18.0-1~charlotte.gxde5)
 #   DEB_FINAL_VERSION delivery overlay version     (default: 6.18.0-1~charlotte.gxde6)
+#   BUILD_MALEOON   1 for the QHW-100 Maleoon 910 test kernel and DTB
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -24,12 +25,18 @@ CROSS_COMPILE="${CROSS_COMPILE:-}"
 JOBS="${JOBS:-$(nproc)}"
 KERNEL_LOCALVERSION="${KERNEL_LOCALVERSION:-}"
 BUILD_DEB="${BUILD_DEB:-0}"
+BUILD_MALEOON="${BUILD_MALEOON:-0}"
 KDEB_PKGVERSION="${KDEB_PKGVERSION:-6.18.0-1~charlotte.gxde5}"
 DEB_FINAL_VERSION="${DEB_FINAL_VERSION:-6.18.0-1~charlotte.gxde6}"
+CHARLOTTE_DTB=charlotte-9000c.dtb
+if [[ "$BUILD_MALEOON" = "1" ]]; then
+  CHARLOTTE_DTB=charlotte-9000c-maleoon.dtb
+  KERNEL_LOCALVERSION="${KERNEL_LOCALVERSION:--charlotte-gxde-maleoon-test}"
+fi
 if [[ "$BUILD_DEB" = "1" && -z "$KERNEL_LOCALVERSION" ]]; then
   KERNEL_LOCALVERSION="-charlotte-gxde"
 fi
-export ARCH CROSS_COMPILE
+export ARCH CROSS_COMPILE CHARLOTTE_DTB
 
 mkdir -p "$OUT"
 
@@ -67,6 +74,16 @@ else
   fi
 fi
 
+if [[ "$BUILD_MALEOON" = "1" ]]; then
+  maleoon_patch="$REPO_DIR/patches/maleoon/0027-arm64-charlotte-add-maleoon910-support.patch"
+  if git apply --reverse --check "$maleoon_patch" 2>/dev/null; then
+    echo "==> Maleoon patch already applied"
+  else
+    echo "==> applying Maleoon patch"
+    git apply "$maleoon_patch"
+  fi
+fi
+
 echo "==> staging firmware from ${FW_DIR:-/lib/firmware}"
 mkdir -p firmware/amdgpu
 while IFS= read -r entry; do
@@ -85,6 +102,13 @@ mkdir -p arch/arm64/configs
 cp "$REPO_DIR/defconfig/charlotte_6.18_defconfig" arch/arm64/configs/charlotte_defconfig
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" charlotte_defconfig
 
+if [[ "$BUILD_MALEOON" = "1" ]]; then
+  echo "==> configuring Maleoon, DPU and HDMI"
+  scripts/config --enable CHARLOTTE_FFA --enable REGULATOR_CHARLOTTE_IP \
+    --enable COMMON_CLK_CHARLOTTE --module I2C_CHARLOTTE_V400 \
+    --module DRM_HISI_CHARLOTTE --module HISI_CHARLOTTE_HVGR \
+    --set-val CMA_SIZE_MBYTES 256
+fi
 if [[ -n "$KERNEL_LOCALVERSION" ]]; then
   echo "==> setting CONFIG_LOCALVERSION=$KERNEL_LOCALVERSION"
   scripts/config --set-str LOCALVERSION "$KERNEL_LOCALVERSION"
@@ -96,11 +120,11 @@ export LOCALVERSION=
 
 echo "==> building (jobs=$JOBS)"
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" -j"$JOBS" \
-     Image hisilicon/charlotte-9000c.dtb modules
+     Image "hisilicon/$CHARLOTTE_DTB" modules
 
 echo "==> collecting artifacts into $OUT"
 cp arch/arm64/boot/Image "$OUT/Image"
-cp arch/arm64/boot/dts/hisilicon/charlotte-9000c.dtb "$OUT/charlotte-9000c.dtb"
+cp "arch/arm64/boot/dts/hisilicon/$CHARLOTTE_DTB" "$OUT/$CHARLOTTE_DTB"
 cp System.map "$OUT/System.map-6.18"
 cp .config "$OUT/config-6.18-charlotte"
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
@@ -108,7 +132,7 @@ make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" \
 
 echo "==> verifying SATA and PCIe artifacts"
 KERNELRELEASE=$(make -s ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" kernelrelease)
-dtb="$OUT/charlotte-9000c.dtb"
+dtb="$OUT/$CHARLOTTE_DTB"
 cfg="$OUT/config-6.18-charlotte"
 module_dir="$OUT/modules/lib/modules/$KERNELRELEASE"
 test "$(fdtget "$dtb" /pcie@f8000000 status)" = okay
@@ -121,6 +145,24 @@ grep -qx 'CONFIG_CDROM=m' "$cfg"
 grep -qx 'kernel/drivers/ata/ahci.ko' "$module_dir/modules.builtin"
 test -f "$module_dir/kernel/drivers/scsi/sr_mod.ko"
 test -f "$module_dir/kernel/drivers/cdrom/cdrom.ko"
+
+if [[ "$BUILD_MALEOON" = "1" ]]; then
+  echo "==> verifying Maleoon and HDMI artifacts"
+  for node in /hvgr@e9fc0000 /dpu@e8800000; do
+    test "$(fdtget "$dtb" "$node" status)" = okay
+  done
+  test "$(fdtget -t x "$dtb" /i2c@ff88d000/hdmi-bridge@2b reg)" = 2b
+  grep -qx 'CONFIG_CHARLOTTE_FFA=y' "$cfg"
+  grep -qx 'CONFIG_REGULATOR_CHARLOTTE_IP=y' "$cfg"
+  grep -qx 'CONFIG_COMMON_CLK_CHARLOTTE=y' "$cfg"
+  grep -qx 'CONFIG_CMA_SIZE_MBYTES=256' "$cfg"
+  grep -qx 'CONFIG_DRM_HISI_CHARLOTTE=m' "$cfg"
+  grep -qx 'CONFIG_HISI_CHARLOTTE_HVGR=m' "$cfg"
+  test -f "$module_dir/kernel/drivers/i2c/busses/i2c-charlotte-v400.ko"
+  test -f "$module_dir/kernel/drivers/gpu/drm/hisilicon/charlotte/charlotte_dpu_drm.ko"
+  test -f "$module_dir/kernel/drivers/gpu/drm/hisilicon/charlotte/charlotte_lt9611ux_bridge.ko"
+  test -f "$module_dir/kernel/drivers/gpu/drm/hisilicon/hvgr/hvgr_kmd.ko"
+fi
 
 if [[ "$BUILD_DEB" = "1" ]]; then
   echo "==> building Debian packages (base $KDEB_PKGVERSION)"
@@ -140,13 +182,18 @@ if [[ "$BUILD_DEB" = "1" ]]; then
       exit 1
       ;;
   esac
-  echo "==> delivery overlay $DEB_FINAL_VERSION"
-  bash "$REPO_DIR/packaging/package-with-desktop-guide.sh" \
-       "$image_deb" "$DEB_FINAL_VERSION" "$OUT/debs"
+  if [[ "$BUILD_MALEOON" = "1" ]]; then
+    packaged_dtb="boot/dtb-$KERNELRELEASE"
+    dpkg-deb --fsys-tarfile "$image_deb" | tar -xOf - "./$packaged_dtb" | cmp - "$dtb"
+  else
+    echo "==> delivery overlay $DEB_FINAL_VERSION"
+    bash "$REPO_DIR/packaging/package-with-desktop-guide.sh" \
+         "$image_deb" "$DEB_FINAL_VERSION" "$OUT/debs"
+  fi
 fi
 
 echo "done:"
-ls -l "$OUT"/Image "$OUT"/charlotte-9000c.dtb
+ls -l "$OUT/Image" "$dtb"
 if [[ "$BUILD_DEB" = "1" ]]; then
   ls -l "$OUT"/debs/*.deb
 fi

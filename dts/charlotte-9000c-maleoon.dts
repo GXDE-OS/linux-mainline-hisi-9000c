@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * QHW-100 Maleoon 910 bring-up, based on the charlotte-linux W515x
+ * device tree and the QHW-100 vendor device tree.
+ */
+
+#include "charlotte-9000c.dts"
+
+/ {
+	model = "HUAWEI QHW-100 (Maleoon 910 test)";
+	compatible = "hisilicon,charlotte-qhw100-maleoon", "hisilicon,charlotte";
+
+	crg_ctrl: clock-controller@ffb85000 {
+		compatible = "hisilicon,charlotte-crg";
+		reg = <0x0 0xffb85000 0x0 0x1000>;
+		#clock-cells = <1>;
+	};
+
+	ip_regulators: charlotte-ip-regulators {
+		compatible = "hisilicon,charlotte-ip-regulator";
+
+		reg_media1_subsys: media1-subsys {
+			regulator-name = "media1_subsys";
+			hisilicon,regulator-id = <0x00>;
+			regulator-boot-on;
+			regulator-always-on;
+		};
+
+		reg_vivobus: vivobus {
+			regulator-name = "vivobus";
+			hisilicon,regulator-id = <0x02>;
+			vin-supply = <&reg_media1_subsys>;
+			regulator-boot-on;
+			regulator-always-on;
+		};
+
+		reg_dsssubsys: dsssubsys {
+			regulator-name = "dsssubsys";
+			hisilicon,regulator-id = <0x04>;
+			vin-supply = <&reg_vivobus>;
+			regulator-boot-on;
+			regulator-always-on;
+		};
+
+		reg_g3d: g3d {
+			regulator-name = "g3d";
+			hisilicon,regulator-id = <0x0d>;
+		};
+	};
+
+	i2c4: i2c@ff88d000 {
+		compatible = "hisilicon,charlotte-i2c-v400";
+		reg = <0x0 0xff88d000 0x0 0x1000>;
+		interrupts = <GIC_SPI 0x166 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&crg_ctrl 2>;
+		reset-reg-base = <0x0 0xffb85000 0x0 0x1000>;
+		reset-controller-reg = <0x78 0x7c 0x80 27>;
+		speed-mode = <0>;
+		hold-time = <0x430043>;
+		hisilicon,pinmux = <0xff800700 0xff801700 1>,
+				   <0xff800704 0xff801704 1>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		lt9611ux: hdmi-bridge@2b {
+			compatible = "lontium,lt9611ux";
+			reg = <0x2b>;
+		};
+	};
+
+	dpu: dpu@e8800000 {
+		compatible = "hisilicon,charlotte-dpu";
+		reg = <0x0 0xe8800000 0x0 0x100000>;
+		interrupts = <GIC_SPI 0x1e0 IRQ_TYPE_LEVEL_HIGH>;
+		media1-supply = <&reg_media1_subsys>;
+		vivobus-supply = <&reg_vivobus>;
+		dss-supply = <&reg_dsssubsys>;
+		hisilicon,edid-bridge = <&lt9611ux>;
+		status = "okay";
+	};
+
+	gpu_hvgr: hvgr@e9fc0000 {
+		compatible = "hisi,hvgr", "hisi,hvgr-tv200";
+		reg = <0x0 0xe9fc0000 0x0 0x40000>;
+		interrupts = <GIC_SPI 0x226 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 0x227 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 0x228 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 0x229 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 0x273 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 0x274 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "FCP", "GPU", "JOB", "MMU", "CQ", "CC";
+		gpu-supply = <&reg_g3d>;
+		gpc-present-mask = <0x07>;
+		system-coherency = <0x1f>;
+		crg-reset = <0xffb85000 0x1000 0xd18 0x7800000 0xd1c 0x7800000>;
+		ctrl_reg = <0xe9f61000 0x1000>;
+		prot_enhance = <0x00>;
+		#cooling-cells = <2>;
+		status = "okay";
+	};
+};

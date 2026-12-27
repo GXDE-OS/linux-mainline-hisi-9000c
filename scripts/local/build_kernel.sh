@@ -10,6 +10,7 @@ KERNEL_TAG="${KERNEL_TAG:-v6.18.66}"
 KERN_SRC="${KERN_SRC:-$HOME/charlotte/linux-6.18}"
 OUT="${OUT:-$HOME/charlotte/out}"
 FW_DIR="${FW_DIR:-$REPO_DIR/firmware}"
+BUILD_MALEOON="${BUILD_MALEOON:-0}"
 
 DISTRO="unknown"
 if [[ -f /etc/os-release ]]; then
@@ -24,6 +25,9 @@ echo "kernel:    $KERNEL_TAG -> $KERN_SRC"
 echo "output:    $OUT"
 echo "firmware:  $FW_DIR"
 echo "distro:    $DISTRO"
+if [[ "$BUILD_MALEOON" = "1" ]]; then
+  echo "profile:   QHW-100 Maleoon 910 test"
+fi
 
 read -r -p "Install build dependencies? [y/N] " answer
 answer="${answer:-n}"
@@ -49,4 +53,5 @@ fi
 FW_DIR="$(realpath -m "$FW_DIR")"
 FW_DIR="$FW_DIR" "$REPO_DIR/scripts/ci/fetch_firmware.sh"
 exec env KERNEL_TAG="$KERNEL_TAG" KERN_SRC="$KERN_SRC" OUT="$OUT" FW_DIR="$FW_DIR" \
+  BUILD_MALEOON="$BUILD_MALEOON" \
   "$REPO_DIR/scripts/ci/build_kernel.sh"

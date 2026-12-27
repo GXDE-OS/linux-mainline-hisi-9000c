@@ -44,15 +44,15 @@ The verified build configuration, command line and packaging steps are in
 | USB Ethernet (RTL8153 / `r8152`)      | 5.10           | 6.18                      |
 | amdgpu (Oland dGPU on PCIe1)          | —              | 6.18                      |
 | HDMI audio (dGPU HDA)                 | —              | 6.18                      |
-| SoC display (vendor DPU/HDMI)         | 5.10           | —                         |
-| SoC GPU (Mali / `hvgr`)               | 5.10           | —                         |
+| Onboard HDMI (DPU v700 / LT9611UX)    | 5.10           | [Test build: EDID and 1080p60 KMS page flips verified](docs/maleoon910_zh.md) |
+| Onboard GPU (Maleoon 910 / HVGR)      | 5.10           | [Test build: Vulkan offscreen and accelerated GXDE verified](docs/maleoon910_zh.md) |
 | Video decode (VDEC)                   | 5.10           | —                         |
 | Video encode (VENC)                   | 5.10           | —                         |
 | CPU frequency (`hw_vote`)             | 5.10           | 6.18                      |
 | cpuidle (WFI / cluster idle)          | 5.10           | —                         |
 | Suspend / resume (deep)               | 5.10           | —                         |
 | Thermal zones                         | 5.10           | —                         |
-| I2C                                   | 5.10           | —                         |
+| I2C                                   | 5.10           | I²C4 verified with the HDMI bridge in the test build |
 | SPI                                   | 5.10           | —                         |
 | GPIO / pinctrl                        | 5.10           | —                         |
 | RTC                                   | 5.10           | —                         |
@@ -88,10 +88,29 @@ AHCI, and the HL-DT-ST DVDRAM GUD1N optical drive is detected automatically
 at boot as `/dev/sr0`. The shared FNPLL, PCIe0 TBU bypass and inbound DMA
 window fixes are documented in [the SATA bring-up notes](docs/pcie0_sata_zh.md).
 
+### Onboard Maleoon 910 and HDMI
+
+The opt-in `BUILD_MALEOON=1` build uses a dedicated QHW-100 DTB.
+`hvgr_kmd` drives Maleoon 910 rendering through `/dev/hvgr0`, while
+`hisi-dpu` drives onboard HDMI through the LT9611UX bridge. On the
+QHW-100 with Byosoft UEFI 1.00.07, the 6.18.66 test kernel passed a Vulkan
+offscreen clear and pixel readback, HDMI EDID and 1080p60 KMS page flips,
+and a GXDE FlakeWM login with hardware compositing on onboard HDMI.
+
+The verified path uses `kirin.keep_gop=1`, manually loaded DPU and HVGR
+modules, the board's GPU firmware, and the local GXDE EGL/GBM shim.
+Boot-console output, the graphical greeter on onboard HDMI, other display
+modes, and suspend/resume are still open on this board.
+[Build, verification, and comparison with the reference project](docs/maleoon910_zh.md).
+
 ### Patch sources
 
-All patches are local work for this board, derived from:
+The board patch series draws on:
 
+- The Charlotte Linux EFI, power, clock, I²C and display patches, and its
+  HVGR module. The Maleoon patch header records the revisions.
+  [Reference kernel](https://github.com/charlotte-linux/linux-kirin9000c-lts) ·
+  [HVGR module](https://github.com/charlotte-linux/kirin9000c-hvgr-dkms)
 - the live vendor device tree (`dtc -I fs -O dts /proc/device-tree`), and
 - the HUAWEI phone kernel source drop (`HBN-AL00,HBN-AL10,HBN-AL80`), in
   particular `platform_source/basicplatform/drivers/{pci,clk,gpio}` and

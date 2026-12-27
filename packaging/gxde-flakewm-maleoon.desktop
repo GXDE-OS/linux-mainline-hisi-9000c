@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=GXDE FlakeWM (Maleoon 910 Test)
+Name[zh_CN]=GXDE FlakeWM（Maleoon 910 测试）
+Comment=GXDE desktop with the local Maleoon 910 EGL and GBM compatibility stack
+Exec=/usr/local/bin/gxde-startflakewm-maleoon
+TryExec=/usr/local/bin/gxde-startflakewm-maleoon
+Type=Application

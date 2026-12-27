@@ -40,15 +40,15 @@ Linux 6.18 主线移植：构建脚本、补丁、内核配置、设备树和工
 | USB 网卡（RTL8153 / `r8152`）   | 5.10          | 6.18                |
 | amdgpu（PCIe1 上的 Oland 独显）  | —             | 6.18                |
 | HDMI 音频（独显 HDA）             | —             | 6.18                |
-| SoC 显示（厂商 DPU/HDMI）          | 5.10          | —                   |
-| SoC GPU（Mali / `hvgr`）        | 5.10          | —                   |
+| 板载 HDMI（DPU v700 / LT9611UX） | 5.10          | [测试构建已验证 EDID 和 1080p60 KMS 翻页](maleoon910_zh.md) |
+| 板载 GPU（Maleoon 910 / HVGR）    | 5.10          | [测试构建已验证 Vulkan 离屏和 GXDE 硬件合成](maleoon910_zh.md) |
 | 视频解码（VDEC）                  | 5.10          | —                   |
 | 视频编码（VENC）                  | 5.10          | —                   |
 | CPU 调频（`hw_vote`）              | 5.10          | 6.18                |
 | cpuidle（WFI / cluster idle）    | 5.10          | —                   |
 | 挂起 / 恢复（deep）                | 5.10          | —                   |
 | 热管理（thermal zones）             | 5.10          | —                   |
-| I2C                              | 5.10          | —                   |
+| I2C                              | 5.10          | 测试构建已验证 HDMI 桥使用的 I²C4 |
 | SPI                              | 5.10          | —                   |
 | GPIO / pinctrl                   | 5.10          | —                   |
 | RTC                              | 5.10          | —                   |
@@ -81,10 +81,25 @@ HL-DT-ST DVDRAM GUD1N 光驱会在开机时自动识别为 `/dev/sr0`。
 共享 FNPLL、PCIe0 TBU bypass 和入向 DMA 窗口的修正及实测见
 [SATA 移植与验证记录](pcie0_sata_zh.md)。
 
+### 板载 Maleoon 910 和 HDMI
+
+`BUILD_MALEOON=1` 使用独立的 QHW-100 测试设备树。
+`hvgr_kmd` 通过 `/dev/hvgr0` 驱动 Maleoon 910 渲染，`hisi-dpu` 通过 LT9611UX
+驱动板载 HDMI。在 Byosoft UEFI 1.00.07 的 QHW-100 上，6.18.66 测试内核已通过
+Vulkan 离屏清屏与像素读回、EDID 和 1080p60 KMS 翻页，并用板载 HDMI 登录
+GXDE FlakeWM，确认桌面由 Maleoon 910 硬件合成。
+
+当前实测路径需要 `kirin.keep_gop=1`、手动加载 DPU 和 HVGR、本机 GPU 固件以及
+GXDE 的 EGL/GBM shim。板载启动日志、图形登录界面、其他显示模式和睡眠恢复仍待验证。
+[构建和验证记录及参考项目对比](maleoon910_zh.md)。
+
 ### 补丁来源
 
-全部补丁都是本板子的本地工作，参考来源：
+板级补丁参考以下源码。
 
+- Charlotte Linux 的 EFI、电源、时钟、I²C 和显示补丁，以及配套的 HVGR 模块。Maleoon
+  补丁头记录了所用版本。 [参考内核](https://github.com/charlotte-linux/linux-kirin9000c-lts) ·
+  [HVGR 模块](https://github.com/charlotte-linux/kirin9000c-hvgr-dkms)
 - 板子运行时的厂商设备树（`dtc -I fs -O dts /proc/device-tree`）；
 - 华为手机内核源码包（`HBN-AL00,HBN-AL10,HBN-AL80`），重点是
   `platform_source/basicplatform/drivers/{pci,clk,gpio}` 和

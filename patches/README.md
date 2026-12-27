@@ -115,6 +115,14 @@ QHW-100, `6.18.66-charlotte-gxde-sata-tbu-test` initialized ASM1064 and the
 GUD1N ATAPI optical drive automatically at boot. See the
 [SATA validation notes](../docs/pcie0_sata_zh.md) for the logs and test scope.
 
+### Optional Maleoon 910 support
+
+[Patch 0027](maleoon/0027-arm64-charlotte-add-maleoon910-support.patch) applies
+after patch 0026. The shared build script applies it with `git apply` when
+`BUILD_MALEOON=1`. It includes HVGR, the onboard HDMI display drivers, the
+QHW-100 Maleoon DTB, and the tested GOP handoff and KMS encoder fixes.
+[Build and validation notes](../docs/maleoon910_zh.md).
+
 ## Notes
 
 - Patch 0004 touches the mainline UFS core; keep it before 0005/0006.
