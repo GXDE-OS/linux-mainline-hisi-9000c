@@ -93,7 +93,7 @@ index 5c093af8e..0c7c0a22f 100644
  #include "efistub.h"
  
  bool efi_nochunk;
-+bool efi_kirin_keep_gop;
++bool efi_kirin_keep_gop = IS_ENABLED(CONFIG_DRM_HISI_CHARLOTTE);
  bool efi_nokaslr = !IS_ENABLED(CONFIG_RANDOMIZE_BASE);
  bool efi_novamap;
  
@@ -23016,7 +23016,7 @@ index 000000000..158cb898e
 +
 +static inline void hvgr_mem_va_check(unsigned long va)
 +{
-+	WARN_ON((va >= ((unsigned long)1u << 39)));
++	WARN_ON((va >= ((unsigned long)1u << 48)));
 +}
 +
 +#endif

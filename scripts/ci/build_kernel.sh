@@ -10,10 +10,10 @@
 #   JOBS            parallel build jobs            (default: nproc)
 #   KERNEL_LOCALVERSION  CONFIG_LOCALVERSION override (e.g. -charlotte-gxde)
 #   BUILD_DEB       1 to also build the image/headers deb and the delivery
-#                   overlay with the PDF guide, UART and board settings
+#                   overlay with the PDF guide, UART, board settings and GPU firmware
 #   KDEB_PKGVERSION base Debian version            (default: 6.18.0-1~charlotte.gxde5)
 #   DEB_FINAL_VERSION delivery overlay version     (default: 6.18.0-1~charlotte.gxde6)
-#   BUILD_MALEOON   1 for the QHW-100 Maleoon 910 test kernel and DTB
+#   BUILD_MALEOON   1 to include QHW-100 Maleoon 910 GPU, DPU HDMI and DTB (default: 1)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -25,13 +25,12 @@ CROSS_COMPILE="${CROSS_COMPILE:-}"
 JOBS="${JOBS:-$(nproc)}"
 KERNEL_LOCALVERSION="${KERNEL_LOCALVERSION:-}"
 BUILD_DEB="${BUILD_DEB:-0}"
-BUILD_MALEOON="${BUILD_MALEOON:-0}"
+BUILD_MALEOON="${BUILD_MALEOON:-1}"
 KDEB_PKGVERSION="${KDEB_PKGVERSION:-6.18.0-1~charlotte.gxde5}"
 DEB_FINAL_VERSION="${DEB_FINAL_VERSION:-6.18.0-1~charlotte.gxde6}"
 CHARLOTTE_DTB=charlotte-9000c.dtb
 if [[ "$BUILD_MALEOON" = "1" ]]; then
   CHARLOTTE_DTB=charlotte-9000c-maleoon.dtb
-  KERNEL_LOCALVERSION="${KERNEL_LOCALVERSION:--charlotte-gxde-maleoon-test}"
 fi
 if [[ "$BUILD_DEB" = "1" && -z "$KERNEL_LOCALVERSION" ]]; then
   KERNEL_LOCALVERSION="-charlotte-gxde"
@@ -103,17 +102,25 @@ cp "$REPO_DIR/defconfig/charlotte_6.18_defconfig" arch/arm64/configs/charlotte_d
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" charlotte_defconfig
 
 if [[ "$BUILD_MALEOON" = "1" ]]; then
-  echo "==> configuring Maleoon, DPU and HDMI"
+  echo "==> configuring Maleoon, DPU, HDMI and multi-output DRM boot log"
   scripts/config --enable CHARLOTTE_FFA --enable REGULATOR_CHARLOTTE_IP \
     --enable COMMON_CLK_CHARLOTTE --module I2C_CHARLOTTE_V400 \
     --module DRM_HISI_CHARLOTTE --module HISI_CHARLOTTE_HVGR \
-    --set-val CMA_SIZE_MBYTES 256
+    --set-val CMA_SIZE_MBYTES 256 \
+    --enable DRM_FBDEV_EMULATION --enable DRM_CLIENT_LOG \
+    --enable DRM_CLIENT_DEFAULT_LOG --disable DRM_CLIENT_DEFAULT_FBDEV
+else
+  echo "==> disabling opt-out Maleoon and DPU options"
+  scripts/config --disable CHARLOTTE_FFA --disable REGULATOR_CHARLOTTE_IP \
+    --disable COMMON_CLK_CHARLOTTE --disable I2C_CHARLOTTE_V400 \
+    --disable DRM_HISI_CHARLOTTE --disable HISI_CHARLOTTE_HVGR \
+    --set-val CMA_SIZE_MBYTES 64
 fi
 if [[ -n "$KERNEL_LOCALVERSION" ]]; then
   echo "==> setting CONFIG_LOCALVERSION=$KERNEL_LOCALVERSION"
   scripts/config --set-str LOCALVERSION "$KERNEL_LOCALVERSION"
-  make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
 fi
+make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
 # Keep the release suffix from CONFIG_LOCALVERSION; do not append the
 # setlocalversion "+" for a dirty tree (firmware staging makes it dirty).
 export LOCALVERSION=
@@ -147,7 +154,7 @@ test -f "$module_dir/kernel/drivers/scsi/sr_mod.ko"
 test -f "$module_dir/kernel/drivers/cdrom/cdrom.ko"
 
 if [[ "$BUILD_MALEOON" = "1" ]]; then
-  echo "==> verifying Maleoon and HDMI artifacts"
+  echo "==> verifying Maleoon, HDMI and boot-log artifacts"
   for node in /hvgr@e9fc0000 /dpu@e8800000; do
     test "$(fdtget "$dtb" "$node" status)" = okay
   done
@@ -158,6 +165,8 @@ if [[ "$BUILD_MALEOON" = "1" ]]; then
   grep -qx 'CONFIG_CMA_SIZE_MBYTES=256' "$cfg"
   grep -qx 'CONFIG_DRM_HISI_CHARLOTTE=m' "$cfg"
   grep -qx 'CONFIG_HISI_CHARLOTTE_HVGR=m' "$cfg"
+  grep -qx 'CONFIG_DRM_CLIENT_LOG=y' "$cfg"
+  grep -qx 'CONFIG_DRM_CLIENT_DEFAULT_LOG=y' "$cfg"
   test -f "$module_dir/kernel/drivers/i2c/busses/i2c-charlotte-v400.ko"
   test -f "$module_dir/kernel/drivers/gpu/drm/hisilicon/charlotte/charlotte_dpu_drm.ko"
   test -f "$module_dir/kernel/drivers/gpu/drm/hisilicon/charlotte/charlotte_lt9611ux_bridge.ko"
@@ -182,14 +191,14 @@ if [[ "$BUILD_DEB" = "1" ]]; then
       exit 1
       ;;
   esac
-  if [[ "$BUILD_MALEOON" = "1" ]]; then
-    packaged_dtb="boot/dtb-$KERNELRELEASE"
-    dpkg-deb --fsys-tarfile "$image_deb" | tar -xOf - "./$packaged_dtb" | cmp - "$dtb"
-  else
-    echo "==> delivery overlay $DEB_FINAL_VERSION"
-    bash "$REPO_DIR/packaging/package-with-desktop-guide.sh" \
-         "$image_deb" "$DEB_FINAL_VERSION" "$OUT/debs"
-  fi
+  echo "==> delivery overlay $DEB_FINAL_VERSION"
+  bash "$REPO_DIR/packaging/package-with-desktop-guide.sh" \
+       "$image_deb" "$DEB_FINAL_VERSION" "$OUT/debs"
+  final_deb="$OUT/debs/linux-image-${KERNELRELEASE}_${DEB_FINAL_VERSION#*:}_arm64.deb"
+  test -f "$final_deb"
+  packaged_dtb="boot/dtb-$KERNELRELEASE"
+  dpkg-deb --fsys-tarfile "$final_deb" | tar -xOf - "./$packaged_dtb" | cmp - "$dtb"
+  dpkg-deb --fsys-tarfile "$final_deb" | tar -xOf - "./usr/lib/firmware/jmcp_riscv_cf.bin" | cmp - "$REPO_DIR/firmware/jmcp_riscv_cf.bin"
 fi
 
 echo "done:"

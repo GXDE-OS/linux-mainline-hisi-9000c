@@ -40,6 +40,7 @@ jobs:
           OUT: ${{ github.workspace }}/out
           KERNEL_TAG: "v6.18.66"
           KERNEL_LOCALVERSION: "-charlotte-gxde"
+          BUILD_MALEOON: "1"
           BUILD_DEB: "1"
           KDEB_PKGVERSION: "6.18.0-1~charlotte.gxde5"
           DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde6"
@@ -57,9 +58,24 @@ jobs:
           grep -q '^CONFIG_SATA_AHCI=y$' "$cfg"
           grep -q '^CONFIG_BLK_DEV_SR=m$' "$cfg"
           grep -q '^CONFIG_CDROM=m$' "$cfg"
-          # The shared build script also verifies the compiled DTB and staged optical modules.
-          test "$(fdtget out/charlotte-9000c.dtb /pcie@f8000000 status)" = okay
-          test "$(fdtget out/charlotte-9000c.dtb /pcie@edc00000 status)" = okay
+          # Maleoon 910 GPU, DPU HDMI and multi-output DRM boot log.
+          grep -q '^CONFIG_CHARLOTTE_FFA=y$' "$cfg"
+          grep -q '^CONFIG_REGULATOR_CHARLOTTE_IP=y$' "$cfg"
+          grep -q '^CONFIG_COMMON_CLK_CHARLOTTE=y$' "$cfg"
+          grep -q '^CONFIG_I2C_CHARLOTTE_V400=m$' "$cfg"
+          grep -q '^CONFIG_DRM_HISI_CHARLOTTE=m$' "$cfg"
+          grep -q '^CONFIG_HISI_CHARLOTTE_HVGR=m$' "$cfg"
+          grep -q '^CONFIG_CMA_SIZE_MBYTES=256$' "$cfg"
+          grep -q '^CONFIG_DRM_FBDEV_EMULATION=y$' "$cfg"
+          grep -q '^CONFIG_DRM_CLIENT_LOG=y$' "$cfg"
+          grep -q '^CONFIG_DRM_CLIENT_DEFAULT_LOG=y$' "$cfg"
+          grep -q 'efi_kirin_keep_gop = IS_ENABLED(CONFIG_DRM_HISI_CHARLOTTE);' linux-6.18/drivers/firmware/efi/libstub/efi-stub-helper.c
+          # The shared build script also verifies the compiled DTB and staged optical/GPU modules.
+          test "$(fdtget out/charlotte-9000c-maleoon.dtb /pcie@f8000000 status)" = okay
+          test "$(fdtget out/charlotte-9000c-maleoon.dtb /pcie@edc00000 status)" = okay
+          test "$(fdtget out/charlotte-9000c-maleoon.dtb /dpu@e8800000 status)" = okay
+          test "$(fdtget out/charlotte-9000c-maleoon.dtb /hvgr@e9fc0000 status)" = okay
+          test "$(fdtget -t x out/charlotte-9000c-maleoon.dtb /i2c@ff88d000/hdmi-bridge@2b reg)" = 2b
           for driver in DRM_NOUVEAU SND_HDA_INTEL SND_HDA_CODEC_HDMI SND_USB_AUDIO \
                         E1000E R8169 IWLWIFI BT_HCIBTUSB USB_STORAGE; do
             grep -q "^CONFIG_${driver}=m$" "$cfg"
@@ -90,12 +106,20 @@ jobs:
           test -n "$deb"
           rm -rf /tmp/debroot
           dpkg-deb -R "$deb" /tmp/debroot
+          grep -q 'console=tty0' /tmp/debroot/etc/default/grub.d/zz-*-serial.cfg
+          grep -q 'console=drm_log' /tmp/debroot/etc/default/grub.d/zz-*-serial.cfg
           grep -q 'console=ttyHW0,115200n8' /tmp/debroot/etc/default/grub.d/zz-*-serial.cfg
           grep -q 'earlycon=uart_v500,0xff894000' /tmp/debroot/etc/default/grub.d/zz-*-serial.cfg
           grep -q 'amdgpu.si_support=1' /tmp/debroot/etc/default/grub.d/zz-*-board.cfg
+          grep -q 'kirin.keep_gop=1' /tmp/debroot/etc/default/grub.d/zz-*-board.cfg
+          grep -q 'drm_client_lib.active=log' /tmp/debroot/etc/default/grub.d/zz-*-board.cfg
+          grep -q 'loglevel=7' /tmp/debroot/etc/default/grub.d/zz-*-board.cfg
+          ! grep -q 'GRUB_CMDLINE_LINUX_DEFAULT=.*drm_kms_helper.fbdev_emulation=0' /tmp/debroot/etc/default/grub.d/zz-*-board.cfg
           grep -q 'GRUB_TOP_LEVEL' /tmp/debroot/etc/default/grub.d/zz-*-default.cfg
           test -f /tmp/debroot/usr/share/gxde-9000c-kernel/gxde-without-hisi-shim.desktop
           test -f /tmp/debroot/usr/share/gxde-9000c-kernel/startgxde_wlcom_mainline
+          cmp -s /tmp/debroot/usr/lib/firmware/jmcp_riscv_cf.bin firmware/jmcp_riscv_cf.bin
+          cmp -s /tmp/debroot/boot/dtb-6.18.66-charlotte-gxde out/charlotte-9000c-maleoon.dtb
           dpkg-deb -f "$deb" Depends | grep -q 'initramfs-tools'
           echo "delivery deb payload checks passed"
 

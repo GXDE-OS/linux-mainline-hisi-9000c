@@ -22,7 +22,7 @@ No board-specific vendor firmware blob is required for the 6.18 bring-up:
 - The embedded set covers firmware loading; the board's 56 MiB PCIe window
   and the Oland-specific aperture/GTT quirks are separate and still need
   adaptation for other cards.
-- The SoC display path is not used by 6.18 yet.
+- Maleoon 910 (`hvgr_kmd`) requires `jmcp_riscv_cf.bin`, checked in at `firmware/jmcp_riscv_cf.bin` and installed into `/usr/lib/firmware/jmcp_riscv_cf.bin` by `packaging/package-with-desktop-guide.sh`.
 
 If a future bring-up step needs a vendor blob (for example a PHY firmware for
 PCIe1), it will be documented here with its origin and license.

@@ -10,3 +10,12 @@ if [ -x /usr/bin/gxde-wlcom ] ||
     install -D -m 0755 "$src/startgxde_wlcom_mainline" "$launcher"
     install -D -m 0644 "$src/gxde-without-hisi-shim.desktop" "$session"
 fi
+
+# Ensure hvgr_kmd can resolve jmcp_riscv_cf.bin on non-usrmerged systems too.
+if [ -d /lib/firmware ] && [ ! -e /lib/firmware/jmcp_riscv_cf.bin ]; then
+    if [ -f /usr/lib/firmware/jmcp_riscv_cf.bin ]; then
+        ln -sf /usr/lib/firmware/jmcp_riscv_cf.bin /lib/firmware/jmcp_riscv_cf.bin
+    elif [ -f /vendor/firmware/jmcp_riscv_cf.bin ]; then
+        ln -sf /vendor/firmware/jmcp_riscv_cf.bin /lib/firmware/jmcp_riscv_cf.bin
+    fi
+fi

@@ -57,6 +57,12 @@ install -D -m 0644 "$repo/packaging/gxde-without-hisi-shim.desktop" \
     "$stage/usr/share/gxde-9000c-kernel/gxde-without-hisi-shim.desktop"
 install -D -m 0644 "$repo/packaging/gxde-session-setup.sh" \
     "$stage/usr/share/gxde-9000c-kernel/session-setup.sh"
+if [ ! -f "$repo/firmware/jmcp_riscv_cf.bin" ]; then
+    echo "Missing Maleoon 910 GPU firmware: $repo/firmware/jmcp_riscv_cf.bin" >&2
+    exit 1
+fi
+install -D -m 0644 "$repo/firmware/jmcp_riscv_cf.bin" \
+    "$stage/usr/lib/firmware/jmcp_riscv_cf.bin"
 printf '%s\n' /etc/xdg/autostart/gxde-9000c-kernel-guide.desktop "$serial_config" \
     "$board_config" "$default_config" >> "$stage/DEBIAN/conffiles"
 # Add a gxde-wlcom session without the 9000c BSP GPU shim at install time.
@@ -75,7 +81,8 @@ sed -i '/^set -e$/a rm -f /usr/bin/startgxde_wlcom_mainline /usr/share/wayland-s
                 etc/kernel/postinst.d/zzzz-gxde-update-grub \
                 usr/share/gxde-9000c-kernel/startgxde_wlcom_mainline \
                 usr/share/gxde-9000c-kernel/gxde-without-hisi-shim.desktop \
-                usr/share/gxde-9000c-kernel/session-setup.sh; do
+                usr/share/gxde-9000c-kernel/session-setup.sh \
+                usr/lib/firmware/jmcp_riscv_cf.bin; do
         md5sum -- "$path" >> DEBIAN/md5sums
     done
 )
