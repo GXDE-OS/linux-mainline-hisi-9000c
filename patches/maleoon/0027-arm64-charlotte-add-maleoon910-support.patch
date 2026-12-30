@@ -1013,7 +1013,7 @@ new file mode 100644
 index 000000000..c17115dff
 --- /dev/null
 +++ b/drivers/gpu/drm/hisilicon/charlotte/charlotte_dpu_drm.c
-@@ -0,0 +1,2480 @@
+@@ -0,0 +1,2482 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (c) 2020-2023 Huawei Technologies Co., Ltd. (DPU v700 / DKMD register reference)
@@ -1759,7 +1759,7 @@ index 000000000..c17115dff
 +
 +		if (wait_event_timeout(dpu->vsync_wq,
 +				       atomic64_read(&dpu->vsync_count) != cur,
-+				       msecs_to_jiffies(25)) > 0)
++				       msecs_to_jiffies(60)) > 0)
 +			dpu->blitted_on_vsync = true;
 +		drm_crtc_vblank_put(&dpu->crtc);
 +	}
@@ -1872,7 +1872,7 @@ index 000000000..c17115dff
 +
 +		wait_event_timeout(dpu->vact0_wq,
 +				   atomic64_read(&dpu->vact0_count) != vcur,
-+				   msecs_to_jiffies(3));
++				   msecs_to_jiffies(5));
 +	}
 +
 +	slot = (dpu->cmd_slot + 1) & (CMDLIST_SLOTS - 1);
@@ -2382,15 +2382,17 @@ index 000000000..c17115dff
 +	if (dpu->dsi_disabled)
 +		return 0;
 +
-+	/* 1. Disable LDI and wait for idle / VFP window */
++	/* 1. Disable LDI and wait for idle / VFP window (cover >=2 frames down to 24 Hz) */
 +	charlotte_dsi_update_bits(dpu, DPU_DSI0_LDI_CTRL, BIT(0), 0);
-+	deadline = jiffies + msecs_to_jiffies(25);
++	deadline = jiffies + msecs_to_jiffies(100);
 +	do {
 +		vstate = dpu_readl(dpu, DPU_DSI0_VSTATE) & 0xffffU;
 +		if (vstate & (LDI_VSTATE_IDLE | LDI_VSTATE_VFP | LDI_VSTATE_V_WAIT_GPU))
 +			break;
 +		usleep_range(50, 150);
 +	} while (time_before(jiffies, deadline));
++	if (!(vstate & (LDI_VSTATE_IDLE | LDI_VSTATE_VFP | LDI_VSTATE_V_WAIT_GPU)))
++		dev_warn(dpu->dev, "DSI0 disable wait timed out (vstate=%#x)\n", vstate);
 +
 +	/* 2. Stop DSI (matching Kylin 5.10 mipi_dsi_off_sub, offset 0x0044) */
 +	charlotte_dsi_update_bits(dpu, DPU_DSI_MODE_CTRL, BIT(0), BIT(0));
