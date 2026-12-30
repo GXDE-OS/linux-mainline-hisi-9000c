@@ -1,11 +1,14 @@
 # packaging/
 
 The 6.18 image package is built with `make bindeb-pkg` from the repository
-defconfig and patch series.  `package-with-desktop-guide.sh` adds the PDF
-guide, the desktop autostart entry, the UART console settings
-(`gxde-charlotte-serial.cfg`), the QHW-100 board workarounds
-(`gxde-charlotte-board.cfg`) and the default-boot policy
-(`gxde-charlotte-default-kernel.cfg`) to the image package.
+defconfig and patch series (with `BUILD_MALEOON=1` and
+`charlotte-9000c-maleoon.dtb` by default).  `package-with-desktop-guide.sh` adds
+the PDF guide, the desktop autostart entry, the multi-output boot console
+settings (`gxde-charlotte-serial.cfg`: `tty0`, `drm_log` and `ttyHW0`), the
+QHW-100 board workarounds (`gxde-charlotte-board.cfg`: including
+`kirin.keep_gop=1`, `drm_client_lib.active=log` and `loglevel=7`), the
+default-boot policy (`gxde-charlotte-default-kernel.cfg`) and the Maleoon 910
+GPU firmware (`/usr/lib/firmware/jmcp_riscv_cf.bin`) to the image package.
 
 The default-boot policy sets `GRUB_DISABLE_SUBMENU=true` and pins a 5.10
 kernel with `GRUB_TOP_LEVEL`, so the new 6.18 kernel appears as a normal

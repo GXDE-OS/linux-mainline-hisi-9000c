@@ -44,15 +44,15 @@ The verified build configuration, command line and packaging steps are in
 | USB Ethernet (RTL8153 / `r8152`)      | 5.10           | 6.18                      |
 | amdgpu (Oland dGPU on PCIe1)          | —              | 6.18                      |
 | HDMI audio (dGPU HDA)                 | —              | 6.18                      |
-| Onboard HDMI (DPU v700 / LT9611UX)    | 5.10           | [Test build: EDID and 1080p60 KMS page flips verified](docs/maleoon910_zh.md) |
-| Onboard GPU (Maleoon 910 / HVGR)      | 5.10           | [Test build: Vulkan offscreen and accelerated GXDE verified](docs/maleoon910_zh.md) |
+| Onboard HDMI (DPU v700 / LT9611UX)    | 5.10           | [Enabled by default: EDID and 1080p60 KMS page flips verified](docs/maleoon910_zh.md) |
+| Onboard GPU (Maleoon 910 / HVGR)      | 5.10           | [Enabled by default: Vulkan offscreen and accelerated GXDE verified](docs/maleoon910_zh.md) |
 | Video decode (VDEC)                   | 5.10           | —                         |
 | Video encode (VENC)                   | 5.10           | —                         |
 | CPU frequency (`hw_vote`)             | 5.10           | 6.18                      |
 | cpuidle (WFI / cluster idle)          | 5.10           | —                         |
 | Suspend / resume (deep)               | 5.10           | —                         |
 | Thermal zones                         | 5.10           | —                         |
-| I2C                                   | 5.10           | I²C4 verified with the HDMI bridge in the test build |
+| I2C                                   | 5.10           | I²C4 enabled by default (used by the LT9611UX HDMI bridge) |
 | SPI                                   | 5.10           | —                         |
 | GPIO / pinctrl                        | 5.10           | —                         |
 | RTC                                   | 5.10           | —                         |
@@ -90,18 +90,22 @@ window fixes are documented in [the SATA bring-up notes](docs/pcie0_sata_zh.md).
 
 ### Onboard Maleoon 910 and HDMI
 
-The opt-in `BUILD_MALEOON=1` build uses a dedicated QHW-100 DTB.
-`hvgr_kmd` drives Maleoon 910 rendering through `/dev/hvgr0`, while
-`hisi-dpu` drives onboard HDMI through the LT9611UX bridge. On the
-QHW-100 with Byosoft UEFI 1.00.07, the 6.18.66 test kernel passed a Vulkan
-offscreen clear and pixel readback, HDMI EDID and 1080p60 KMS page flips,
-and a GXDE FlakeWM login with hardware compositing on onboard HDMI.
+`BUILD_MALEOON=1` is now enabled by default in `defconfig/charlotte_6.18_defconfig`,
+`scripts/ci/build_kernel.sh`, `scripts/local/build_kernel.sh` and CI. The delivery
+package ships `charlotte-9000c-maleoon.dtb`, builds `hvgr_kmd`, `hisi-dpu`,
+`charlotte_lt9611ux_bridge` and `i2c-charlotte-v400`, packages
+`firmware/jmcp_riscv_cf.bin` into `/usr/lib/firmware/jmcp_riscv_cf.bin`, and
+defaults `efi_kirin_keep_gop` to enabled (`kirin.keep_gop=1` is also added by the
+GRUB board fragment).
 
-The verified path uses `kirin.keep_gop=1`, manually loaded DPU and HVGR
-modules, the board's GPU firmware, and the local GXDE EGL/GBM shim.
-Boot-console output, the graphical greeter on onboard HDMI, other display
-modes, and suspend/resume are still open on this board.
-[Build, verification, and comparison with the reference project](docs/maleoon910_zh.md).
+Boot logs are configured to output simultaneously to UART, onboard HDMI (`efifb`
+and `hisi-dpu` `drm_log`) and the discrete GPU (`amdgpu` `drm_log`) via
+`CONFIG_DRM_CLIENT_LOG=y`, `drm_client_lib.active=log`, `loglevel=7` and
+`console=tty0 console=drm_log console=ttyHW0,115200n8`. For userspace Wayland
+acceleration without `LD_PRELOAD` or `LD_LIBRARY_PATH`, pair the kernel with
+[`maleoon910-wayland-compat`](https://github.com/charlotte-linux/maleoon910-wayland-compat)
+(GLVND EGL ICD, Mesa `hisi-dpu_gbm.so` plugin, in-place `DT_NEEDED` patching and
+Vulkan ICD). See [the Maleoon 910 guide (Chinese)](docs/maleoon910_zh.md).
 
 ### Patch sources
 
@@ -202,13 +206,15 @@ checkout can build the same image.  See [firmware/README.md](firmware/README.md)
 
 ## Build and CI
 
-`scripts/ci/fetch_firmware.sh` populates the configured firmware list and
-`scripts/ci/build_kernel.sh` applies `patches/*.patch` to a clean `v6.18.66`,
-installs `defconfig/charlotte_6.18_defconfig`, builds
-`Image`, `hisilicon/charlotte-9000c.dtb` and `modules`, then collects the artifacts.
+`scripts/ci/fetch_firmware.sh` populates the configured amdgpu firmware list and
+`scripts/ci/build_kernel.sh` (with `BUILD_MALEOON=1` by default) applies
+`patches/*.patch` plus `patches/maleoon/0027` to a clean `v6.18.66`, installs
+`defconfig/charlotte_6.18_defconfig`, builds `Image`,
+`hisilicon/charlotte-9000c-maleoon.dtb` and `modules`, then collects the artifacts.
 With `BUILD_DEB=1` and `KERNEL_LOCALVERSION=-charlotte-gxde` it also builds the
 image/headers packages and runs `packaging/package-with-desktop-guide.sh` to add
-the PDF guide, desktop autostart, UART console settings and board workarounds.
+the PDF guide, desktop autostart, multi-output boot console settings, board
+workarounds and `/usr/lib/firmware/jmcp_riscv_cf.bin`.
 
 The GitHub Actions workflow `build-hisi-9000c-6.18` runs the same two scripts
 natively on the GitHub-hosted arm64 runner `ubuntu-24.04-arm`, and uploads the
