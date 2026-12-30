@@ -11,8 +11,8 @@
 #   KERNEL_LOCALVERSION  CONFIG_LOCALVERSION override (e.g. -charlotte-gxde)
 #   BUILD_DEB       1 to also build the image/headers deb and the delivery
 #                   overlay with the PDF guide, UART, board settings and GPU firmware
-#   KDEB_PKGVERSION base Debian version            (default: 6.18.0-1~charlotte.gxde5)
-#   DEB_FINAL_VERSION delivery overlay version     (default: 6.18.0-1~charlotte.gxde6)
+#   KDEB_PKGVERSION base Debian version            (default: 6.18.0-1~charlotte.gxde6)
+#   DEB_FINAL_VERSION delivery overlay version     (default: 6.18.0-1~charlotte.gxde7)
 #   BUILD_MALEOON   1 to include QHW-100 Maleoon 910 GPU, DPU HDMI and DTB (default: 1)
 set -euo pipefail
 
@@ -26,8 +26,8 @@ JOBS="${JOBS:-$(nproc)}"
 KERNEL_LOCALVERSION="${KERNEL_LOCALVERSION:-}"
 BUILD_DEB="${BUILD_DEB:-0}"
 BUILD_MALEOON="${BUILD_MALEOON:-1}"
-KDEB_PKGVERSION="${KDEB_PKGVERSION:-6.18.0-1~charlotte.gxde5}"
-DEB_FINAL_VERSION="${DEB_FINAL_VERSION:-6.18.0-1~charlotte.gxde6}"
+KDEB_PKGVERSION="${KDEB_PKGVERSION:-6.18.0-1~charlotte.gxde6}"
+DEB_FINAL_VERSION="${DEB_FINAL_VERSION:-6.18.0-1~charlotte.gxde7}"
 CHARLOTTE_DTB=charlotte-9000c.dtb
 if [[ "$BUILD_MALEOON" = "1" ]]; then
   CHARLOTTE_DTB=charlotte-9000c-maleoon.dtb

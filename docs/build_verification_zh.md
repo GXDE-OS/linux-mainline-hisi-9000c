@@ -62,7 +62,7 @@ scripts/ci/build_kernel.sh
 - `System.map-6.18`
 - `config-6.18-charlotte`
 - `modules-6.18.tar.gz`
-- `debs/linux-image-6.18.66-charlotte-gxde_6.18.0-1~charlotte.gxde6_arm64.deb`
+- `debs/linux-image-6.18.66-charlotte-gxde_6.18.0-1~charlotte.gxde7_arm64.deb`
 - `debs/linux-headers-6.18.66-charlotte-gxde_*_arm64.deb`
 
 ## 5. 板端验收

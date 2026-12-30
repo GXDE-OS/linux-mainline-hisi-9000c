@@ -62,8 +62,8 @@ devicetree /boot/dtb-6.18.66-charlotte-gxde
 1. 基于 `v6.18.66` 应用 `patches/*.patch`（0001–0026），再执行 `git apply patches/maleoon/0027-arm64-charlotte-add-maleoon910-support.patch`。
 2. 复制 `defconfig/charlotte_6.18_defconfig` 到 `arch/arm64/configs/charlotte_defconfig`，运行 `make charlotte_defconfig` 和 `make olddefconfig`。
 3. 构建 `Image`、`hisilicon/charlotte-9000c-maleoon.dtb` 和 `modules`。
-4. 通过 `make bindeb-pkg KDEB_PKGVERSION=6.18.0-1~charlotte.gxde5` 生成基础 image 和 headers 包（此时 `CHARLOTTE_DTB=charlotte-9000c-maleoon.dtb` 会自动安装到 `/boot/dtb-6.18.66-charlotte-gxde`）。
-5. 运行 `packaging/package-with-desktop-guide.sh`，将使用说明 PDF 安装到 `/etc/skel/` 并在 `/etc/skel/Desktop/` 与 XDG 自启动中只留桌面快捷方式，同时叠加 GRUB 片段、无 shim 会话、`/usr/lib/firmware/jmcp_riscv_cf.bin` 固件以及 `Depends`，输出最终的 `6.18.0-1~charlotte.gxde6` 交付包。
+4. 通过 `make bindeb-pkg KDEB_PKGVERSION=6.18.0-1~charlotte.gxde6` 生成基础 image 和 headers 包（此时 `CHARLOTTE_DTB=charlotte-9000c-maleoon.dtb` 会自动安装到 `/boot/dtb-6.18.66-charlotte-gxde`）。
+5. 运行 `packaging/package-with-desktop-guide.sh`，将使用说明 PDF 安装到 `/etc/skel/` 并在 `/etc/skel/Desktop/` 与 XDG 自启动中只留桌面快捷方式，同时叠加 GRUB 片段、无 shim 会话、`/usr/lib/firmware/jmcp_riscv_cf.bin` 固件以及 `Depends`，输出最终的 `6.18.0-1~charlotte.gxde7` 交付包。
 
 `scripts/ci/build_kernel.sh` 默认 `BUILD_MALEOON=1`，传入 `BUILD_DEB=1` 和 `KERNEL_LOCALVERSION=-charlotte-gxde` 就能在单次运行中完成全部步骤并校验最终 deb 中的 DTB 与 GPU 固件。
 

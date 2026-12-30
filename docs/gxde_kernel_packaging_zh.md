@@ -15,7 +15,7 @@
 对基础 `bindeb-pkg` 产物执行以下命令，可以叠加 PDF、桌面自启动、GRUB 片段、无 shim 会话和 Maleoon 910 GPU 固件，并提升 Debian 包修订号：
 
 ```bash
-bash packaging/package-with-desktop-guide.sh     linux-image-6.18.66-charlotte-gxde_6.18.0-1~charlotte.gxde5_arm64.deb     '6.18.0-1~charlotte.gxde6' out/debs
+bash packaging/package-with-desktop-guide.sh     linux-image-6.18.66-charlotte-gxde_6.18.0-1~charlotte.gxde6_arm64.deb     '6.18.0-1~charlotte.gxde7' out/debs
 ```
 
 CI 中的 `scripts/ci/build_kernel.sh` 默认开启 `BUILD_MALEOON=1`，在传入 `BUILD_DEB=1` 和 `KERNEL_LOCALVERSION=-charlotte-gxde` 时会自动调用上述脚本并校验最终 `.deb` 里的 DTB 和 `jmcp_riscv_cf.bin`。

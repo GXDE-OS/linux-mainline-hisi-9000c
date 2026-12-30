@@ -42,8 +42,8 @@ jobs:
           KERNEL_LOCALVERSION: "-charlotte-gxde"
           BUILD_MALEOON: "1"
           BUILD_DEB: "1"
-          KDEB_PKGVERSION: "6.18.0-1~charlotte.gxde5"
-          DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde6"
+          KDEB_PKGVERSION: "6.18.0-1~charlotte.gxde6"
+          DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde7"
         run: scripts/ci/build_kernel.sh
 
       - name: Verify key configuration
@@ -100,7 +100,7 @@ jobs:
 
       - name: Verify delivery deb payload
         env:
-          DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde6"
+          DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde7"
         run: |
           deb=$(ls out/debs/linux-image-*_"$DEB_FINAL_VERSION"_arm64.deb | head -1)
           test -n "$deb"
@@ -154,7 +154,7 @@ jobs:
 
       - name: Pack and push to zhuangzhuang
         env:
-          DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde6"
+          DEB_FINAL_VERSION: "6.18.0-1~charlotte.gxde7"
           UPASSWD: ${{ secrets.PASSWD }}
           UUSERS: ${{ secrets.USERS }}
           UHOST: ${{ secrets.HOST }}
