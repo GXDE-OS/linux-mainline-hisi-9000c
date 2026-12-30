@@ -1,6 +1,6 @@
 # 已验证的构建、启动参数与打包方式
 
-本文记录 QHW-100（Kirin 9000C）上主线 6.18.66 内核的构建配置、启动参数与打包流程。早期的独显与 SATA 组合已在板端完成实机启动验证（详见 [SATA 实测记录](pcie0_sata_zh.md) 和 [GTT 缓冲区迁移实测](amdgpu_gtt_migration_zh.md)）。2026-12-30 起，默认交付包已合入 Maleoon 910 核显、板载 HDMI、`drm_log` 多路启动日志和内置 GPU 固件，并已在干净系统上完成编译、安装与静态核验（待重启实测）。
+本文记录 QHW-100（Kirin 9000C）上主线 6.18.66 内核的构建配置、启动参数与打包流程。早期的独显与 SATA 组合已在板端完成实机启动验证（详见 [SATA 实测记录](pcie0_sata_zh.md) 和 [GTT 缓冲区迁移实测](amdgpu_gtt_migration_zh.md)）。2026-12-30 起，默认交付包已合入 Maleoon 910 核显、板载 HDMI、`drm_log` 多路启动日志和内置 GPU 固件，并在 USB 干净 GXDE 系统与 UFS 系统的 QHW-100 上完成实机启动与桌面验收。
 
 ## 内核配置
 
@@ -63,11 +63,11 @@ devicetree /boot/dtb-6.18.66-charlotte-gxde
 2. 复制 `defconfig/charlotte_6.18_defconfig` 到 `arch/arm64/configs/charlotte_defconfig`，运行 `make charlotte_defconfig` 和 `make olddefconfig`。
 3. 构建 `Image`、`hisilicon/charlotte-9000c-maleoon.dtb` 和 `modules`。
 4. 通过 `make bindeb-pkg KDEB_PKGVERSION=6.18.0-1~charlotte.gxde5` 生成基础 image 和 headers 包（此时 `CHARLOTTE_DTB=charlotte-9000c-maleoon.dtb` 会自动安装到 `/boot/dtb-6.18.66-charlotte-gxde`）。
-5. 运行 `packaging/package-with-desktop-guide.sh`，叠加 PDF 说明、桌面自启动、GRUB 片段、无 shim 会话、`/usr/lib/firmware/jmcp_riscv_cf.bin` 固件以及 `Depends`，输出最终的 `6.18.0-1~charlotte.gxde6` 交付包。
+5. 运行 `packaging/package-with-desktop-guide.sh`，将使用说明 PDF 安装到 `/etc/skel/` 并在 `/etc/skel/Desktop/` 与 XDG 自启动中只留桌面快捷方式，同时叠加 GRUB 片段、无 shim 会话、`/usr/lib/firmware/jmcp_riscv_cf.bin` 固件以及 `Depends`，输出最终的 `6.18.0-1~charlotte.gxde6` 交付包。
 
 `scripts/ci/build_kernel.sh` 默认 `BUILD_MALEOON=1`，传入 `BUILD_DEB=1` 和 `KERNEL_LOCALVERSION=-charlotte-gxde` 就能在单次运行中完成全部步骤并校验最终 deb 中的 DTB 与 GPU 固件。
 
 ## 实机与安装态核验结果
 
 - **独显与 SATA（已重启实机验证）**：`6.18.66-charlotte-gxde` 在 sdc3 与测试系统上均正常进入桌面，`eglinfo` 识别 `AMD Radeon R7 200 Series (radeonsi, oland)`（OpenGL 4.6 / GLES 3.2），PCIe0 ASM1064 与 `/dev/sr0` 光驱可与 PCIe1 独显同时工作。
-- **Maleoon 910 与零注入兼容层（2026-12-30 本地构建与安装态核验）**：新版 `linux-image-6.18.66-charlotte-gxde`（`6.18.0-1~charlotte.gxde6`）与 `maleoon910-wayland-compat`（`2.0.0-1`）已在干净系统安装成功，确认 `/boot/dtb-6.18.66-charlotte-gxde` 为 Maleoon DTB、四个核显和显示模块及 modalias 完整、`/usr/lib/firmware/jmcp_riscv_cf.bin` 归属正确、GRUB 已写入三路启动日志与 `kirin.keep_gop=1`，而且零注入库在现役 `amdgpu` 上可正常回落到系统 Mesa；重启切入该内核后的实机多路日志与核显桌面表现待进一步测试。
+- **Maleoon 910 与零注入兼容层（2026-12-30 实机重启验收）**：在干净 USB 系统与 UFS 系统上均已切入 `6.18.66-charlotte-gxde` 实测通过——三路启动日志正常输出、`hvgr_kmd`（含 48-bit VA 检查修正）零告警加载 `/usr/lib/firmware/jmcp_riscv_cf.bin`、`charlotte_dpu_drm`（含 30 Hz / 24 Hz 关闭 DSI0 的 100 ms 等待超时修正）在 4K@30 与 2K@60 间切换无 DACC 卡死；配套 `gxde-hisi-9000c-gpu-compat 2.0.0` 在 6.18 与 5.10.97 下均达到零注入运行（`maleoon910-verify` 为 `PASS=24 WARN=0 FAIL=0`），FlakeWM、Niri 和 Wayland Chrome 正常渲染。

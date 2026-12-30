@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | 平台 | 6.18.66、QHW-100、Byosoft 1.00.07、GXDE | 6.18.68、W515x-B016、Byosoft 1.00.16、Fedora 45 / Plasma 6 |
 | GPU 渲染 | `hvgr_kmd` 通过 FF-A 上电并注册 `/dev/hvgr0`，交付包已内置 `jmcp_riscv_cf.bin`；实测通过 Vulkan 离屏读回与 GXDE 硬件合成 | 支持 GLES 3.2 和 Vulkan 1.2，配套 HVGR 模块和 Maleoon Wayland 兼容层 |
-| HDMI 扫描输出 | `hisi-dpu` 经 DSI 和 LT9611UX 输出，已验证 EDID 与 1920×1080@60 翻页；热插拔稳定性待继续验证 | 支持多分辨率、50/60/75 Hz 模式和 LT9611UX 处理 |
+| HDMI 扫描输出 | `hisi-dpu` 经 DSI 和 LT9611UX 输出，已验证 EDID、1080p60 / 2K@60 / 4K@30 动态切模式与硬件直出翻页；热插拔稳定性待继续验证 | 支持多分辨率、50/60/75 Hz 模式和 LT9611UX 处理 |
 | 调频和睡眠 | HVGR devfreq 暴露 279–750 MHz，实测下限 430 MHz；温控联动、`s2idle` 和 S4 恢复待验证 | 支持 279–750 MHz 调频、OF thermal 温控和 `s2idle` / S4 恢复 |
-| 启动日志与用户态接入 | 默认开启 `kirin.keep_gop=1` 与 `drm_log`（串口、核显、独显同时输出），已本地打包验证零注入 GLVND/GBM/Vulkan 兼容层，待重启实测 | DPU 内建且启用 fbdev 客户端，可用板载 HDMI 运行 Plasma 桌面 |
+| 启动日志与用户态接入 | 默认开启 `kirin.keep_gop=1` 与 `drm_log`（串口、核显、独显三路同步输出），已实测通过零注入 `gxde-hisi-9000c-gpu-compat 2.0.0`（FlakeWM、Niri、Chrome，同时兼容 5.10 与 6.18） | DPU 内建且启用 fbdev 客户端，可用板载 HDMI 运行 Plasma 桌面 |
 
 上表右侧来自参考项目在 W515x-B016 上的实测记录，因为本机是 QHW-100 主板，所以本仓库单独维护了一套 QHW-100 设备树。
 [参考项目实测说明](https://github.com/charlotte-linux/linux-kirin9000c-lts/blob/ef71a3b0e91d1f9ca232046173805228c9592fd3/README.md) ·
@@ -48,7 +48,10 @@ BUILD_DEB=1   KERN_SRC="$PWD/linux-6.18" OUT="$PWD/charlotte-out/delivery-maleoo
 - **闭源库原地 `DT_NEEDED` 修补**：构建阶段用 `maleoon910-elf-patch` 对隔离目录 `/usr/lib/aarch64-linux-gnu/maleoon910/` 中的 `libGFX_hisi.so.0.8.0` 和 `libhvgr.so` 做等长 ELF 修补，把它们依赖的 `libwayland-client.so.0` 和 `libdrm.so.2` 重定向到私有桥接库 `libmaleoon_wl_cli.so.0` 与 `libm_drm.so`，由桥接库完成 `maleoon_buffer_sharing` 到 `zwp_linux_dmabuf_v1` 的翻译。宿主进程继续链接系统原生的 `libwayland-client` 和 `libdrm`。
 - **标准 Vulkan ICD 与包冲突处理**：因为原厂 `hw-maleoon-910` 已经占用了 `/etc/vulkan/icd.d/maleoon_vulkan.json`，所以打包脚本通过 `dpkg-divert` 将原文件转移为 `.distrib` 备份，让系统无冲突地加载隔离包装库 `/usr/lib/aarch64-linux-gnu/maleoon910/libvulkan_maleoon910.so`。
 
-在当前运行中的干净系统上，该包已完成安装与静态检查：五个 `.so` 均可通过 `dlopen` 正常解析，Flatpak GL 扩展 `runtime/org.freedesktop.Platform.GL.host/aarch64/1.4` 也已同步完成，在现役 AMD Oland 独显上执行 `eglinfo -B` 也确认 GBM 与 Surfaceless 平台均正常回落到 Mesa `radeonsi`。重启切入新安装的 6.18 Maleoon 内核后，就可以继续验证无注入条件下的板载 HDMI 登录器与桌面合成。
+2026-12-30 已将该零注入架构平移为 100% 开源包体的 `gxde-hisi-9000c-gpu-compat 2.0.0`（通过 `postinst` 和 `triggers` 从 `hw-maleoon-910` / `hw-osal` 派生私有副本并原地修补，同时兼容 5.10.97 与 6.18 主线内核），并在 USB 干净系统（6.18 与 5.10 双启动）及 UFS 系统（6.18 `niri` + `dms` + Chrome）完成实机验证，`maleoon910-verify` 结果为 `PASS=24 WARN=0 FAIL=0`。另外需要注意两点双显卡实战配置：
+
+- 6.18 下内建 `amdgpu` 通常占用 `/dev/dri/card0`（`renderD128`），模块化的 `hisi-dpu` 为 `/dev/dri/card1`（`renderD129`）。如果显示器接在板载 HDMI 上运行 Niri，需在 `~/.config/niri/config.kdl` 的 `debug` 段指定 `render-drm-device "/dev/dri/by-path/platform-e8800000.dpu-render"`，避免合成器默认选到独显导致跨卡搬运掉帧。
+- 旧版 5.10 shim 时期给 Chrome 启动器加过的 `--render-node-override=/dev/dri/renderD128` 在 6.18 下会指向独显，必须移除；兼容层也在加载闭源库（`RTLD_DEEPBIND`）前预加载了 `libstdc++.so.6`（不带 `RTLD_DEEPBIND`），避免了 Chrome PartitionAlloc 与 Mesa `libgallium` 之间的分配器分裂段错误。
 
 ## 实机验证顺序
 
@@ -68,12 +71,13 @@ Byosoft 1.00.07 上，首次试启动的显示器画面停留在 `EFI stub: char
 
 桌面合成测试中，在独立虚拟终端将 DRM 设备限定为 `hisi-dpu` 并启动 FlakeWM 后，合成器启用了 `HDMI-A-1` 的 1920×1080@60 模式，分配线性 XB24 缓冲区，创建 GLES FBO 并合成了 `weston-simple-shm` 窗口。DPU 翻页计数从 530 增至 1074，现场确认板载 HDMI 出现了新画面。同日通过 greetd 登录 **GXDE FlakeWM（Maleoon 910 测试）** 会话，FlakeWM 打开了 `/dev/hvgr0`、`/dev/dri/card1` 和 `/dev/dri/renderD129`，`startdde`、`gxde-dock` 和 Xwayland 正常运行，仅 `dde-welcome` 出现过一次 core dump。
 
-2026-12-30 将 Maleoon 910 默认编入正式交付包（`linux-image-6.18.66-charlotte-gxde_6.18.0-1~charlotte.gxde6_arm64.deb`）并安装到干净系统后，已完成以下安装态核验（尚未重启切入该内核）：
+2026-12-30 将 Maleoon 910 默认编入正式交付包（`linux-image-6.18.66-charlotte-gxde_6.18.0-1~charlotte.gxde6_arm64.deb`）并完成实机重启验收，重点核验与后续修复如下：
 
 - `/boot/dtb-6.18.66-charlotte-gxde` 已替换为 `charlotte-9000c-maleoon.dtb`（根 `compatible` 为 `hisilicon,charlotte-qhw100-maleoon`）。
 - `/lib/modules/6.18.66-charlotte-gxde/` 已包含四个核显和显示模块，且 `modules.alias` 已生成对应 OF/I²C 别名。
 - `/usr/lib/firmware/jmcp_riscv_cf.bin`（与 `/lib/firmware/jmcp_riscv_cf.bin` 指向同一文件）已由内核包正式归属。
 - `/boot/grub/grub.cfg` 的 6.18 条目已自动写入 `kirin.keep_gop=1`、`drm_client_lib.active=log`、`loglevel=7`、`console=tty0 console=drm_log console=ttyHW0,115200n8 earlycon=uart_v500,0xff894000` 和 `devicetree /boot/dtb-6.18.66-charlotte-gxde`。
+- 实机串口与日志排查中修复了两处 6.18 内核问题：`hvgr_mem_va_check` 的 39-bit VA 上限调整为 48-bit（消除 48-bit 用户态地址触发的 `WARN_ON` 刷屏）；`charlotte_dpu_dsi_disable()` 等待 LDI 进入空闲态的超时由 `25 ms` 提升到 `100 ms`（`shadow_blit` VSYNC 等待同步提到 `60 ms`、`vstate_guard` 提到 `5 ms`），彻底解决了从 `dms-greeter` 的 `3840x2160@30`（单帧 33.3 ms）登录切回 `2560x1440@60` 时在 `vstate=0x8` 中途复位 DSI 导致 DACC cmdlist 卡死黑屏的问题。
 
 ## Vulkan 离屏测试
 

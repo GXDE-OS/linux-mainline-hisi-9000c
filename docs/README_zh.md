@@ -36,9 +36,9 @@
 | USB 网卡（RTL8153 / `r8152`） | 5.10 | 6.18 |
 | amdgpu（PCIe1 上的 Oland 独显） | — | 6.18 |
 | HDMI 音频（独显 HDA） | — | 6.18 |
-| 板载 HDMI（DPU v700 / LT9611UX） | 5.10 | [已默认编入，已验证 EDID 和 1080p60 KMS 翻页](maleoon910_zh.md) |
-| 板载 GPU（Maleoon 910 / HVGR） | 5.10 | [已默认编入，已验证 Vulkan 离屏和 GXDE 硬件合成](maleoon910_zh.md) |
-| 启动日志多路输出（串口 + 核显 + 独显） | — | 已配置 `drm_log` 与串口同步输出（待重启实测） |
+| 板载 HDMI（DPU v700 / LT9611UX） | 5.10 | [已默认编入，已实测 EDID、1080p60 / 2K@60 / 4K@30 动态切模式与硬件翻页](maleoon910_zh.md) |
+| 板载 GPU（Maleoon 910 / HVGR） | 5.10 | [已默认编入，已实测零注入 FlakeWM / Niri / Chrome 硬件加速与 Vulkan](maleoon910_zh.md) |
+| 启动日志多路输出（串口 + 核显 + 独显） | — | 已实测 `drm_log` 与串口三路同步输出 |
 | 视频解码（VDEC） | 5.10 | — |
 | 视频编码（VENC） | 5.10 | — |
 | CPU 调频（`hw_vote`） | 5.10 | 6.18 |
@@ -144,7 +144,7 @@ Maleoon 910 的 `hvgr_kmd` 运行时需要 `jmcp_riscv_cf.bin`，当前暂存于
 
 ## 构建与 CI
 
-`scripts/ci/fetch_firmware.sh` 按配置收集 amdgpu 固件，`scripts/ci/build_kernel.sh` 在干净的 `v6.18.66` 上应用 `patches/*.patch` 和 `patches/maleoon/0027`，加载 `defconfig/charlotte_6.18_defconfig`，然后构建 `Image`、`charlotte-9000c-maleoon.dtb` 和模块。启用 `BUILD_DEB=1` 时，脚本会接着构建 image/headers 包并调用 `packaging/package-with-desktop-guide.sh`，叠加 PDF 说明、桌面自启动、三路启动日志参数、板级参数、`jmcp_riscv_cf.bin` 固件以及无 shim 会话。
+`scripts/ci/fetch_firmware.sh` 按配置收集 amdgpu 固件，`scripts/ci/build_kernel.sh` 在干净的 `v6.18.66` 上应用 `patches/*.patch` 和 `patches/maleoon/0027`，加载 `defconfig/charlotte_6.18_defconfig`，然后构建 `Image`、`charlotte-9000c-maleoon.dtb` 和模块。启用 `BUILD_DEB=1` 时，脚本会接着构建 image/headers 包并调用 `packaging/package-with-desktop-guide.sh`，将说明 PDF 安装到 `/etc/skel/` 并仅在桌面留快捷方式，同时叠加三路启动日志参数、板级参数、`jmcp_riscv_cf.bin` 固件以及无 shim 会话。
 
 GitHub Actions 工作流 `build-hisi-9000c-6.18` 在托管的原生 arm64 runner `ubuntu-24.04-arm` 上执行上述脚本，并上传 `Image`、DTB、`System.map`、内核配置、模块压缩包和交付 `.deb`。具体检查项和本地复现方式见 [构建验证](build_verification_zh.md)。
 

@@ -44,8 +44,8 @@ The verified build configuration, command line and packaging steps are in
 | USB Ethernet (RTL8153 / `r8152`)      | 5.10           | 6.18                      |
 | amdgpu (Oland dGPU on PCIe1)          | —              | 6.18                      |
 | HDMI audio (dGPU HDA)                 | —              | 6.18                      |
-| Onboard HDMI (DPU v700 / LT9611UX)    | 5.10           | [Enabled by default: EDID and 1080p60 KMS page flips verified](docs/maleoon910_zh.md) |
-| Onboard GPU (Maleoon 910 / HVGR)      | 5.10           | [Enabled by default: Vulkan offscreen and accelerated GXDE verified](docs/maleoon910_zh.md) |
+| Onboard HDMI (DPU v700 / LT9611UX)    | 5.10           | [Enabled by default: EDID, 1080p60/2K@60/4K@30 dynamic modeset & direct scanout verified](docs/maleoon910_zh.md) |
+| Onboard GPU (Maleoon 910 / HVGR)      | 5.10           | [Enabled by default: zero-injection FlakeWM / Niri / Chrome GLES & Vulkan verified](docs/maleoon910_zh.md) |
 | Video decode (VDEC)                   | 5.10           | —                         |
 | Video encode (VENC)                   | 5.10           | —                         |
 | CPU frequency (`hw_vote`)             | 5.10           | 6.18                      |
@@ -212,9 +212,10 @@ checkout can build the same image.  See [firmware/README.md](firmware/README.md)
 `defconfig/charlotte_6.18_defconfig`, builds `Image`,
 `hisilicon/charlotte-9000c-maleoon.dtb` and `modules`, then collects the artifacts.
 With `BUILD_DEB=1` and `KERNEL_LOCALVERSION=-charlotte-gxde` it also builds the
-image/headers packages and runs `packaging/package-with-desktop-guide.sh` to add
-the PDF guide, desktop autostart, multi-output boot console settings, board
-workarounds and `/usr/lib/firmware/jmcp_riscv_cf.bin`.
+image/headers packages and runs `packaging/package-with-desktop-guide.sh` to
+install the PDF guide under `/etc/skel/` with a desktop shortcut symlink, along
+with multi-output boot console settings, board workarounds and
+`/usr/lib/firmware/jmcp_riscv_cf.bin`.
 
 The GitHub Actions workflow `build-hisi-9000c-6.18` runs the same two scripts
 natively on the GitHub-hosted arm64 runner `ubuntu-24.04-arm`, and uploads the

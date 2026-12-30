@@ -30,7 +30,10 @@ if test -e "$stage/etc/xdg/autostart/gxde-9000c-kernel-guide.desktop"; then
 fi
 
 install -D -m 0644 "$repo/docs/gxde_9000c_kernel_guide_zh.pdf" \
-    "$stage/usr/share/gxde-9000c-kernel/麒麟9000C主线内核使用说明.pdf"
+    "$stage/etc/skel/麒麟9000C主线内核使用说明.pdf"
+install -d -m 0755 "$stage/etc/skel/Desktop"
+ln -s /etc/skel/麒麟9000C主线内核使用说明.pdf \
+    "$stage/etc/skel/Desktop/麒麟9000C主线内核使用说明.pdf"
 install -D -m 0755 "$repo/packaging/gxde-desktop-guide" \
     "$stage/usr/lib/gxde-9000c-kernel/desktop-guide"
 install -D -m 0644 "$repo/packaging/gxde-desktop-guide.desktop" \
@@ -63,7 +66,8 @@ if [ ! -f "$repo/firmware/jmcp_riscv_cf.bin" ]; then
 fi
 install -D -m 0644 "$repo/firmware/jmcp_riscv_cf.bin" \
     "$stage/usr/lib/firmware/jmcp_riscv_cf.bin"
-printf '%s\n' /etc/xdg/autostart/gxde-9000c-kernel-guide.desktop "$serial_config" \
+printf '%s\n' /etc/skel/麒麟9000C主线内核使用说明.pdf \
+    /etc/xdg/autostart/gxde-9000c-kernel-guide.desktop "$serial_config" \
     "$board_config" "$default_config" >> "$stage/DEBIAN/conffiles"
 # Add a gxde-wlcom session without the 9000c BSP GPU shim at install time.
 sed -i '/^set -e$/a . /usr/share/gxde-9000c-kernel/session-setup.sh' \
@@ -73,7 +77,7 @@ sed -i '/^set -e$/a rm -f /usr/bin/startgxde_wlcom_mainline /usr/share/wayland-s
 
 (
     cd "$stage"
-    for path in usr/share/gxde-9000c-kernel/麒麟9000C主线内核使用说明.pdf \
+    for path in etc/skel/麒麟9000C主线内核使用说明.pdf \
                 usr/lib/gxde-9000c-kernel/desktop-guide \
                 "etc/default/grub.d/zz-${release}-serial.cfg" \
                 "etc/default/grub.d/zz-${release}-board.cfg" \

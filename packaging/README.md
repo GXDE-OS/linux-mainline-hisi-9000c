@@ -2,8 +2,8 @@
 
 The 6.18 image package is built with `make bindeb-pkg` from the repository
 defconfig and patch series (with `BUILD_MALEOON=1` and
-`charlotte-9000c-maleoon.dtb` by default).  `package-with-desktop-guide.sh` adds
-the PDF guide, the desktop autostart entry, the multi-output boot console
+`charlotte-9000c-maleoon.dtb` by default).  `package-with-desktop-guide.sh` installs
+the PDF guide under `/etc/skel/`, adds a desktop shortcut symlink (both in `/etc/skel/Desktop/` and via the XDG autostart entry for existing users), the multi-output boot console
 settings (`gxde-charlotte-serial.cfg`: `tty0`, `drm_log` and `ttyHW0`), the
 QHW-100 board workarounds (`gxde-charlotte-board.cfg`: including
 `kirin.keep_gop=1`, `drm_client_lib.active=log` and `loglevel=7`), the

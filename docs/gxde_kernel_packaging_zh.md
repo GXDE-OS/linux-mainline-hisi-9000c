@@ -10,7 +10,7 @@
 
 ## 桌面使用说明与交付叠加
 
-内核镜像包随附 [麒麟 9000C 主线内核使用说明](gxde_9000c_kernel_guide_zh.pdf)，安装路径为 `/usr/share/gxde-9000c-kernel/`。用户下一次登录图形会话时，XDG 自启动程序会把这份 PDF 复制到桌面目录，如果桌面已有同名文件则会保留原文件。
+内核镜像包随附 [麒麟 9000C 主线内核使用说明](gxde_9000c_kernel_guide_zh.pdf)，原始文件保存在 `/etc/skel/麒麟9000C主线内核使用说明.pdf`，桌面只保留指向该文件的快捷方式（`/etc/skel/Desktop/` 预置软链接供新建用户使用，已有用户下一次登录图形会话时由 XDG 自启动脚本在桌面创建软链接；若桌面已有同名文件或链接则保留原状）。
 
 对基础 `bindeb-pkg` 产物执行以下命令，可以叠加 PDF、桌面自启动、GRUB 片段、无 shim 会话和 Maleoon 910 GPU 固件，并提升 Debian 包修订号：
 
@@ -45,7 +45,7 @@ GXDE 25.5 的 GRUB 会自动识别 `/boot/dtb-<kernelrelease>`。默认开启 `B
 干净安装的 GXDE 9000C 系统使用 Wayland（`gxdm` 加 `gxde-wlcom` 或 `flakewm`）并通过 Xwayland 兼容 X11 应用。在 6.18 上有两类配套处理：
 
 - 镜像包安装时如果检测到 `gxde-wlcom`，会注册 `gxde-without-hisi-shim` 会话，用来剥离旧版 5.10 shim 的环境变量，卸载内核包时会一并清理。
-- 要让核显（Maleoon 910 加 `hisi-dpu`）在 `gxdm` 登录界面和所有 Wayland 会话中免注入启用硬件加速，并且不干扰 AMD 独显，可以配套安装基于 `maleoon910-wayland-compat` 构建的本地包。该包通过 GLVND（`10_maleoon910.json`）、Mesa GBM 插件（`hisi-dpu_gbm.so`）、闭源库原地 `DT_NEEDED` 修补以及 `dpkg-divert` 托管的 Vulkan ICD 接入系统图形栈，详见 [Maleoon 910 支持说明](maleoon910_zh.md)。
+- 要让核显（Maleoon 910 加 `hisi-dpu`）在 `gxdm` 登录界面和各类 Wayland 会话（FlakeWM、Niri、KWin 等）中免注入启用硬件加速，并且同时兼容 5.10 内核与 6.18 下的 AMD 独显，可配套安装 2.0 零注入版 `gxde-hisi-9000c-gpu-compat`（基于 `maleoon910-wayland-compat` 架构）。该包通过 GLVND（`10_maleoon910.json`）、Mesa GBM 插件（`hisi-dpu_gbm.so`）、闭源库私有副本原地 `DT_NEEDED` 修补以及 `dpkg-divert` 托管的 Vulkan ICD 接入图形栈，详见 [Maleoon 910 支持说明](maleoon910_zh.md)。
 
 ## 真机验收
 
@@ -57,5 +57,5 @@ GXDE 25.5 的 GRUB 会自动识别 `/boot/dtb-<kernelrelease>`。默认开启 `B
 
 ## 当前验证进度
 
-- 2026-12-30 已在干净安装的 GXDE 系统上完成新版 6.18 Maleoon 交付包（`6.18.0-1~charlotte.gxde6`）和零注入 `maleoon910-wayland-compat`（`2.0.0-1`）的本地编译与安装。
-- 安装态检查已经确认 DTB、内核配置、四个核显和显示模块及 modalias、`/usr/lib/firmware/jmcp_riscv_cf.bin` 归属、`grub.cfg` 启动参数、五个用户态 `.so` 的 `dlopen` 符号解析，以及独显 `eglinfo -B` 回落 Mesa 全部通过；重启后的实机核显桌面与三路日志验证待执行。
+- 2026-12-30 已在 QHW-100 的外置 USB 干净 GXDE 系统与内置 UFS 系统上完成 6.18 Maleoon 交付包与零注入 `gxde-hisi-9000c-gpu-compat 2.0.0` 的实机启动验收。
+- 6.18 下串口、板载 HDMI（`hisi-dpu`）与独显（`amdgpu`）三路启动日志、`/usr/lib/firmware/jmcp_riscv_cf.bin` 自动加载、FlakeWM 与 Niri（2K@60 / 4K@30 动态切分辨率）及 Chrome Wayland 硬件渲染均已实测通过；`maleoon910-verify` 报告 `PASS=24 WARN=0 FAIL=0`，切回厂商 5.10.97 内核后同一套零注入兼容包也正常进入桌面。
